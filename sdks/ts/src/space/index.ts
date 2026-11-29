@@ -30,6 +30,7 @@ export type {
   JsonObject,
   JsonValue,
   NavigationOpenOptions,
+  NavigationOpenUrlOptions,
   NavigationTarget,
   OpenRecordOptions,
   RecordErrorSnapshot,

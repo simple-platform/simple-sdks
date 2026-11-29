@@ -47,6 +47,7 @@ export type {
 } from './documents.js'
 export type {
   NavigationOpenOptions,
+  NavigationOpenUrlOptions,
   NavigationTarget,
   SimpleNavigationClient,
   SpaceNavigationTransport,
