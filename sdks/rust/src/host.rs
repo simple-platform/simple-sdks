@@ -26,6 +26,8 @@
 //! crate compiled without it. Splitting by target is what puts the seam in the
 //! crate an action depends on, which is the audience it exists for.
 
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::Error;
@@ -72,6 +74,58 @@ pub trait Transport {
 
     /// The initial request payload, exactly as the host wrote it.
     fn context(&self) -> Option<String>;
+}
+
+/// Call a host function by name, and read its result into `T`.
+///
+/// This is the call the other modules make for you, open to a host function
+/// that has no wrapper of its own. It is the Rust counterpart of `execute` in
+/// the TypeScript SDK's `@simpleplatform/sdk/host`.
+///
+/// `params` is anything that serialises to JSON — a `json!` literal or your own
+/// `#[derive(Serialize)]` type — and is sent exactly as it serialises. There is
+/// no context to pass: the host assembles the execution context for every call
+/// itself.
+///
+/// Which host functions exist depends on the platform, so `example/echo` below
+/// is an imaginary name.
+///
+/// ```
+/// # use simpleplatform_sdk::prelude::*;
+/// # use simpleplatform_sdk::testing;
+/// # let _session = testing::install(|_name, params| Ok(params["text"].clone()));
+/// let echoed: String = simple::host::execute("example/echo", json!({ "text": "hello" }))?;
+/// # assert_eq!(echoed, "hello");
+/// # Ok::<(), Error>(())
+/// ```
+///
+/// # Errors
+///
+/// - [`Error::Domain`] when no host is installed, or the action has not
+///   started yet. Nothing is sent.
+/// - [`Error::Json`] when the parameters cannot be serialised. Nothing is
+///   sent.
+/// - [`Error::Json`] when the host's reply is not JSON, or when the result
+///   does not fit `T`. The call has run by then, so ask for [`Value`] to see
+///   what it answered.
+/// - [`Error::Host`] when the host refused, or gave no reply. A refusal's
+///   message is `<name> failed: ` followed by the host's own reason.
+pub fn execute<T: DeserializeOwned>(name: &str, params: impl Serialize) -> Result<T, Error> {
+    let params = serde_json::to_value(params).map_err(|cause| {
+        Error::Json(crate::error::Fault::new(
+            crate::codes::Code::InvalidToolInput,
+            format!("The parameters for {name} could not be encoded: {cause}"),
+        ))
+    })?;
+
+    let result = transport()?.call(name.to_string(), params)?;
+
+    serde_json::from_value(result).map_err(|cause| {
+        Error::Json(crate::error::Fault::new(
+            crate::codes::Code::unspecified(),
+            format!("{name} ran, and its result could not be read: {cause}"),
+        ))
+    })
 }
 
 /// Turn the host's reply envelope into a result.
@@ -351,5 +405,109 @@ mod tests {
         let reply = json!({ "ok": true });
 
         assert_eq!(unwrap_reply("x", reply).unwrap(), json!(null));
+    }
+
+    #[test]
+    fn execute_sends_the_name_and_the_parameters_as_given() {
+        let session = crate::testing::install(|_name, _params| Ok(json!(null)));
+        let params = json!({ "text": "hello", "nested": { "count": 2 } });
+
+        let _: Value = execute("example/echo", params.clone()).unwrap();
+
+        let calls = session.calls();
+
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "example/echo");
+        assert_eq!(calls[0].params, params);
+    }
+
+    #[test]
+    fn execute_sends_a_derived_params_struct_as_it_serialises() {
+        #[derive(serde::Serialize)]
+        struct Echo {
+            text: String,
+            repeat: u32,
+            tag: Option<String>,
+        }
+
+        let session = crate::testing::install(|_name, _params| Ok(json!(null)));
+        let params = Echo {
+            text: "hello".to_string(),
+            repeat: 3,
+            tag: None,
+        };
+
+        let _: Value = execute("example/echo", params).unwrap();
+
+        let calls = session.calls();
+
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            calls[0].params,
+            json!({ "text": "hello", "repeat": 3, "tag": null })
+        );
+    }
+
+    #[test]
+    fn execute_reports_params_that_do_not_serialise_as_a_json_error_and_sends_nothing() {
+        let session = crate::testing::install(|_name, _params| Ok(json!(null)));
+
+        // JSON object keys must be strings, so a map keyed by a pair cannot be
+        // encoded.
+        let mut params = std::collections::BTreeMap::new();
+        params.insert((1, 2), "value");
+
+        let error = execute::<Value>("example/echo", params).unwrap_err();
+
+        assert!(matches!(error, Error::Json(_)));
+        assert!(error
+            .message()
+            .starts_with("The parameters for example/echo could not be encoded"));
+        assert!(session.calls().is_empty());
+    }
+
+    #[test]
+    fn execute_reads_the_result_into_the_type_asked_for() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Echoed {
+            text: String,
+            count: u32,
+        }
+
+        let _session =
+            crate::testing::install(|_name, _params| Ok(json!({ "text": "hello", "count": 2 })));
+
+        let echoed: Echoed = execute("example/echo", json!({})).unwrap();
+
+        assert_eq!(
+            echoed,
+            Echoed {
+                text: "hello".to_string(),
+                count: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn execute_returns_a_host_refusal_as_a_host_error() {
+        let _session =
+            crate::testing::install(|_name, _params| Err(Error::failed("record not found")));
+
+        let error = execute::<Value>("example/echo", json!({})).unwrap_err();
+
+        assert!(matches!(error, Error::Host(_)));
+        assert_eq!(error.message(), "example/echo failed: record not found");
+    }
+
+    #[test]
+    fn execute_reports_a_result_that_does_not_fit_as_a_json_error() {
+        let _session = crate::testing::install(|_name, _params| Ok(json!("not a number")));
+
+        let error = execute::<u32>("example/echo", json!({})).unwrap_err();
+
+        assert!(matches!(error, Error::Json(_)));
+        assert!(error
+            .message()
+            .starts_with("example/echo ran, and its result could not be read"));
     }
 }
