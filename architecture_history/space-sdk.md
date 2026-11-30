@@ -1,5 +1,5 @@
 - **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^4.1.0` for the canonical GraphQL `RecordWhere` type; 4.0.0 remains the first published release with the compatible bridge. SDK 3.2.0 was never released and published 3.1.0 lacks the bridge. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
-- **Last updated:** 2026-10-29
+- **Last updated:** 2026-11-29
 - **Scope:** The browser-safe, framework-neutral SDK surface used by embedded Simple Spaces, its managed React UI entry point, and its future portal-compatible transport boundary.
 - **Out of scope:** Public form schemas/editor registries, host record runtime internals, record-page layout, Space selection, customer-Space migration, and public-portal server implementation.
 
@@ -342,6 +342,18 @@ accepts only HTTPS navigation targets.
 `'same-tab'` opens the path in the platform tab the Space is shown in (a Space
 cannot navigate its own frame); `'new-tab'` opens it in a new browser tab. The
 target defaults to `'same-tab'`. The SDK sends the value to the host unchanged.
+
+```ts
+simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
+```
+
+In place of `path`, the same call takes an absolute HTTPS `url` outside the
+platform, never both. A `url` requires `target: 'new-tab'`. Before posting,
+the SDK refuses with `invalid_request` a `url` with `'same-tab'` or no target, a
+`url` that is not HTTPS, a `url` carrying a username or a password, and options
+holding both a `path` and a `url` or neither. It posts the parsed address on
+the same `NAVIGATE_REQUEST`. The host checks it again and opens it with
+`noopener,noreferrer`; `'same-tab'` stays limited to the host's own origin.
 
 ### Managed React record form — implemented locally
 
@@ -1098,3 +1110,10 @@ The October 14 browser correction hosted the Space page in a clipped platform su
 
 - **Decision:** Keep saved `customization.views` at `version: 1` and require native `RecordWhere` in persisted filters. Tile layouts remain `version: 1`.
 - **Compatibility:** Do not add a compatibility reader or migration for prior filter shapes. General read-path shorthand normalization remains separate from the saved preset contract.
+
+### 2026-11-29 — Open an outside HTTPS address in a new tab through `navigation.open`
+
+- **Decision:** `simple.navigation.open()` takes either a host-relative `path`, as before, or an absolute HTTPS `url` outside the platform, never both. `NavigationOpenOptions` stays `{ path, target? }` but gains an optional `url?: never`, so a type that extends it with its own `url` field no longer compiles, and a new `NavigationOpenUrlOptions` is `{ url, target: 'new-tab' }`; `open()` takes `NavigationOpenOptions | NavigationOpenUrlOptions`, so a `url` is typed and accepted only with `target: 'new-tab'`. Before posting, the SDK refuses with `invalid_request` a `url` with `'same-tab'` or no target, a `url` that is not HTTPS, a `url` carrying a username or a password, and options holding both a `path` and a `url` or neither. It posts the parsed address on the existing `NAVIGATE_REQUEST` `{ url, target }`; the `path` form is unchanged.
+- **Reason:** A Space needs to send people to pages outside the platform, such as documentation or a partner's site, and a sandboxed frame cannot open them reliably by itself. The platform host now opens such an address for `'new-tab'` only, with `noopener,noreferrer`, and keeps `'same-tab'` on its own origin. Extending the one navigation call keeps a single capability for "open a page" instead of a second function for the same job. Adding a second options type, rather than turning `NavigationOpenOptions` into a union, keeps code that reads its `path` as a string compiling. The SDK refuses early so a Space learns of a bad address from a structured error rather than from a request the host silently drops; the host still checks every address itself, and opens one only when the Space lists its origin under `permissions.links`, empty by default like the Space's other permissions.
+- **Boundary:** No protocol negotiation is added. A platform that opens only its own pages does not open an outside address and, as for a path, sends no reply. A connection whose host origin is not HTTPS, or that has no navigation bridge, still answers `unavailable` for both forms; the `url`'s own HTTPS and credential checks run after those two, as the path's host check does.
+- **Supersedes:** the 2026-10-07 boundary "The SDK accepts only a single-slash host-relative path", which now holds for `path` alone.

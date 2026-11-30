@@ -17,6 +17,13 @@ Version 4.1 removes the `temperature` and `reasoningBudget` options from
 the result. Where your code sets or reads either one, remove it; results stay
 the same.
 
+**A test that builds the client by hand** adds what the client gained, or it
+stops type checking: `navigation`, `ui`, and `open` beside `current` under
+`records` (for example `records: { current: vi.fn(), open: vi.fn() }`). Its
+`navigation.open` must accept both `NavigationOpenOptions` and
+`NavigationOpenUrlOptions`; one typed for only `NavigationOpenOptions` no
+longer type checks.
+
 ## Upgrading from 2.x to 3
 
 Version 3 is the first release that carries the Space calls added after 2.5.0.
@@ -31,10 +38,6 @@ One of those changes renamed how a Space connects, which is why this is a major.
 | `connectSpace({ targetOrigin, window: fake })` in a test   | `connect({ targetOrigin })`. It reads `globalThis.window`, so a test sets a browser-like global instead. |
 | `ConnectSpaceOptions`                                      | `ConnectOptions`                                                                                         |
 | `SpaceWindowLike`, `SpaceMessageEvent`                     | No longer exported. A test declares its own.                                                             |
-
-**A test that builds the client by hand** adds what the client gained, or it
-stops type checking: `navigation`, `ui`, and `open` beside `current` under
-`records` (for example `records: { current: vi.fn(), open: vi.fn() }`).
 
 **Two behaviours change with no change in your code:**
 
@@ -316,6 +319,28 @@ the platform's navigation message already carried them, and they leave room
 for platform targets a browser has no name for.
 `open()` returns `void` as soon as the request is posted. The host gives no
 confirmation, and a host without the navigation handler ignores the message.
+
+To open an address outside the platform, pass an absolute HTTPS `url` in place
+of the `path`. It opens only in a new tab, so `target: 'new-tab'` is required.
+`open()` takes `NavigationOpenOptions` (`{ path, target? }`) or
+`NavigationOpenUrlOptions` (`{ url, target: 'new-tab' }`):
+
+```ts
+simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
+```
+
+The platform opens it with `noopener` and `noreferrer`, so the new tab has no
+handle back to the platform tab. `open()` first answers `'unavailable'` when
+the host is not HTTPS or has no navigation bridge. Only then does it check the
+`url`, and throw `SpaceProtocolError` with code `'invalid_request'` for a `url` with
+`'same-tab'` or with no target, a `url` that is not HTTPS, a `url` that
+carries a username or a password, and options that hold both a `path` and a
+`url`, or neither. The SDK sends the address as the browser parses it. A
+platform that opens only its own pages does not open it, and sends no reply.
+
+The platform opens an outside address only when the Space lists its origin
+under `permissions.links` in its manifest, for example `https://*.example.com`.
+An unlisted address does not open.
 
 ### Space context
 
