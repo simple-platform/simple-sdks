@@ -125,6 +125,19 @@ test('an empty ArrayBuffer is refused before calling the host', async () => {
   assert.equal(calls.length, 0)
 })
 
+test('a value that is not bytes is refused before calling the host', async () => {
+  const calls = install()
+
+  for (const value of [5, 1n, true, 'abc', null, undefined, () => {}, {}, { length: 3 }, [1, 2, 3], [300, -1]]) {
+    await assert.rejects(
+      storage.uploadBuffer(value, 'statement.pdf', 'application/pdf', target, context),
+      { message: 'buffer must be an ArrayBuffer or a Uint8Array' },
+    )
+  }
+
+  assert.equal(calls.length, 0)
+})
+
 test('an empty target is refused before calling the host', async () => {
   const calls = install()
 

@@ -65,9 +65,14 @@ export async function uploadBuffer(
   if (!target.field_name || target.field_name.trim() === '')
     throw new Error('Target field_name is required and cannot be empty')
 
+  // JavaScript callers are not held to the type, and `new Uint8Array` would
+  // read a number as a length and an array as values, wrapped into bytes. So
+  // anything but a buffer or a view is refused, from whichever realm it came.
+  if (!ArrayBuffer.isView(buffer) && !isArrayBuffer(buffer))
+    throw new Error('buffer must be an ArrayBuffer or a Uint8Array')
+
   // A plain view over exactly the caller's bytes. A view that starts partway
-  // into a larger buffer sends only its own part, and a view or buffer from
-  // another realm is read the same way.
+  // into a larger buffer sends only its own part.
   const bytes = ArrayBuffer.isView(buffer)
     ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
     : new Uint8Array(buffer)
@@ -324,6 +329,11 @@ async function readExactly(handle: DocumentHandle, offset: number, length: numbe
     throw new Error(`The file answered ${part.length} bytes for the ${length} at offset ${offset}, so it is not the size it was when the read began. Read it again.`)
 
   return part
+}
+
+/** Whether a value is an ArrayBuffer, from this realm or another. */
+function isArrayBuffer(value: unknown): value is ArrayBuffer {
+  return Object.prototype.toString.call(value) === '[object ArrayBuffer]'
 }
 
 /** The error for a call the host refused in its envelope, naming the call. */
