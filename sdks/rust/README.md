@@ -181,7 +181,7 @@ The Rust SDK is organised into focused modules for different capabilities:
 | **Tasks**    | `simple::tasks`               | Creating tasks from server actions                     |
 | **Errors**   | `simple::{Error, Fault}`      | Typed failures, and what `?` converts into             |
 | **Codes**    | `simple::codes`               | The canonical failure vocabulary: `Code`, `Category`   |
-| **Host**     | `simple::host`                | The `Transport` an action reaches the platform through |
+| **Host**     | `simple::host`                | Calling any host function by name, and its `Transport` |
 | **Testing**  | `simple::testing`             | Host seam for tests, with no wasm build                |
 
 Every one of them is reached through `simple`, which the prelude brings in — so
@@ -693,6 +693,32 @@ Storing the file and attaching it are separate steps, and attaching it is the
 one that changes tenant data — write the handle into the `:document` field with
 `simple::graphql::mutate` once you have it. A credential is rendered by its
 `Debug` as its scheme and its username, so a token never lands in a log line.
+
+### Host Module
+
+The modules above each call a host function for you. `simple::host::execute`
+calls one by name, for a host function that has no wrapper of its own. It is
+the Rust counterpart of `execute` in the TypeScript SDK's
+`@simpleplatform/sdk/host`. The parameters are anything that serialises to JSON,
+sent as they serialise, and the result is read into the type the call site asks
+for.
+
+Which host functions exist depends on the platform. `example/echo` below is an
+imaginary name:
+
+```rust
+let echoed: String = simple::host::execute("example/echo", json!({ "text": "hello" }))?;
+```
+
+There is no context to pass, as there is none for any other call here: the host
+assembles the execution context for every call itself. A host that refused, or
+gave no reply, answers with `Error::Host`; for a refusal the message is
+`example/echo failed: ` followed by the host's own reason. A reply that is not
+JSON, or a result that does not fit the type asked for, answers with
+`Error::Json` after the call has run; ask for `Value` to see what it answered.
+Parameters that cannot be serialised answer with `Error::Json` and nothing is
+sent. With no host installed, or before the action has started, the answer is
+`Error::Domain`.
 
 ### Errors
 
