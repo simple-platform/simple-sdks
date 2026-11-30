@@ -1,6 +1,7 @@
 import type { Context, DocumentHandle, ExternalFileSource, StorageTarget } from './types'
 
 import { execute as hostExecute, executeBytes as hostExecuteBytes } from './host'
+import { encodeBase64 } from './internal/base64'
 
 /** The host action that answers a stored file's size. */
 const STAT = 'action:storage/stat'
@@ -64,10 +65,23 @@ export async function uploadBuffer(
   if (!target.field_name || target.field_name.trim() === '')
     throw new Error('Target field_name is required and cannot be empty')
 
-  const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer
+  // JavaScript callers are not held to the type, and `new Uint8Array` would
+  // read a number as a length and an array as values, wrapped into bytes. So
+  // anything but a buffer or a view is refused, from whichever realm it came.
+  if (!ArrayBuffer.isView(buffer) && !isArrayBuffer(buffer))
+    throw new Error('buffer must be an ArrayBuffer or a Uint8Array')
+
+  // A plain view over exactly the caller's bytes. A view that starts partway
+  // into a larger buffer sends only its own part.
+  const bytes = ArrayBuffer.isView(buffer)
+    ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+    : new Uint8Array(buffer)
+
+  if (bytes.length === 0)
+    throw new Error('An upload needs at least one byte, and this buffer is empty.')
 
   // Base64-encode at the JSON boundary (JSON.stringify cannot carry raw binary)
-  const base64 = btoa(String.fromCharCode(...bytes))
+  const base64 = encodeBase64(bytes)
 
   const source: ExternalFileSource = { bytes: base64, filename, mime_type: mimeType }
 
@@ -315,6 +329,11 @@ async function readExactly(handle: DocumentHandle, offset: number, length: numbe
     throw new Error(`The file answered ${part.length} bytes for the ${length} at offset ${offset}, so it is not the size it was when the read began. Read it again.`)
 
   return part
+}
+
+/** Whether a value is an ArrayBuffer, from this realm or another. */
+function isArrayBuffer(value: unknown): value is ArrayBuffer {
+  return Object.prototype.toString.call(value) === '[object ArrayBuffer]'
 }
 
 /** The error for a call the host refused in its envelope, naming the call. */
