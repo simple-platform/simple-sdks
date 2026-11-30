@@ -75,7 +75,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc && cp src/worker-override.js dist/ && cp cli/build.js dist/ && cp src/space/package.json dist/space/",
     "test": "pnpm run build && node --test test/*.test.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.types.json",
     "prepare": "pnpm run build"
   },
   "dependencies": {
