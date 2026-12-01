@@ -21,7 +21,8 @@ test('ships local typography and semantic token defaults without component-speci
   assert.equal('SIMPLE_THEME_CONTRACT_VERSION' in contracts, false)
   assert.equal('SIMPLE_THEME_VARIABLES' in contracts, false)
   assert.match(theme, /--simple-font-size-2xs:\s*0\.625rem;/)
-  assert.match(theme, /--simple-color-status-success-background:/)
+  assert.match(theme, /--simple-color-status-success:/)
+  assert.doesNotMatch(theme, /--simple-color-status-success-background:/)
   assert.match(theme, /--simple-color-accent-1:/)
   assert.match(theme, /--simple-color-text-primary:/)
   assert.match(theme, /--simple-color-overlay-backdrop:\s*hsl\(0 0% 0% \/ 80%\);/)
@@ -110,7 +111,7 @@ test('publishes only the supported prop-driven UI Kit bridges', async () => {
 
 test('requires the SDK release that provides the managed UI bridge', async () => {
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(packageJson.peerDependencies['@simpleplatform/sdk'], '^3.2.0 || 0.0.0')
+  assert.equal(packageJson.peerDependencies['@simpleplatform/sdk'], '^4.1.0 || 0.0.0')
 })
 
 test('release check refuses an SDK client without the managed UI bridge', async () => {
@@ -145,7 +146,7 @@ test('packs and imports every supported public entry point without private sourc
     const packedPackage = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/package.json'], { encoding: 'utf8' }))
 
     assert.equal(packedPackage.name, '@simpleplatform/ui-kit')
-    assert.equal(packedPackage.peerDependencies['@simpleplatform/sdk'], '^3.2.0 || 0.0.0')
+    assert.equal(packedPackage.peerDependencies['@simpleplatform/sdk'], '^4.1.0 || 0.0.0')
     assert.ok(packedPackage.sideEffects.includes('./theme.css'))
     assert.equal(packedPackage.dependencies['@fontsource-variable/geist'], '5.2.9')
     assert.equal(packedPackage.dependencies['@fontsource-variable/geist-mono'], '5.2.8')

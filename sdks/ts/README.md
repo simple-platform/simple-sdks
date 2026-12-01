@@ -10,6 +10,20 @@ Install the SDK using [pnpm](https://pnpm.io):
 pnpm add @simpleplatform/sdk
 ```
 
+## Upgrading from 4.0 to 4.1
+
+Version 4.1 removes the `temperature` and `reasoningBudget` options from
+`extract`, `summarize` and `transcribe`, because they never had an effect on
+the result. Where your code sets or reads either one, remove it; results stay
+the same.
+
+**A test that builds the client by hand** adds what the client gained, or it
+stops type checking: `navigation`, `ui`, and `open` beside `current` under
+`records` (for example `records: { current: vi.fn(), open: vi.fn() }`). Its
+`navigation.open` must accept both `NavigationOpenOptions` and
+`NavigationOpenUrlOptions`; one typed for only `NavigationOpenOptions` no
+longer type checks.
+
 ## Upgrading from 2.x to 3
 
 Version 3 is the first release that carries the Space calls added after 2.5.0.
@@ -24,10 +38,6 @@ One of those changes renamed how a Space connects, which is why this is a major.
 | `connectSpace({ targetOrigin, window: fake })` in a test   | `connect({ targetOrigin })`. It reads `globalThis.window`, so a test sets a browser-like global instead. |
 | `ConnectSpaceOptions`                                      | `ConnectOptions`                                                                                         |
 | `SpaceWindowLike`, `SpaceMessageEvent`                     | No longer exported. A test declares its own.                                                             |
-
-**A test that builds the client by hand** adds what the client gained, or it
-stops type checking: `navigation`, `ui`, and `open` beside `current` under
-`records` (for example `records: { current: vi.fn(), open: vi.fn() }`).
 
 **Two behaviours change with no change in your code:**
 
@@ -79,7 +89,7 @@ simple.Handle(async (request) => {
 The TypeScript SDK is organized into focused modules for different capabilities:
 
 | **Core** | `@simpleplatform/sdk` | Request handling and action execution |
-| **AI** | `@simpleplatform/sdk/ai` | AI operations (extract, summarize, transcribe) |
+| **AI** | `@simpleplatform/sdk/ai` | AI operations (extract, summarize, transcribePages) |
 | **GraphQL** | `@simpleplatform/sdk/graphql` | Database queries and mutations |
 | **HTTP** | `@simpleplatform/sdk/http` | External HTTP requests |
 | **Security** | `@simpleplatform/sdk/security` | Security policy authoring |
@@ -96,7 +106,8 @@ Action/WASM API, so Action code never imports browser globals by accident.
 ```typescript
 import { connect } from '@simpleplatform/sdk/space'
 
-const simple = await connect({ targetOrigin: new URL(document.referrer).origin })
+const targetOrigin = import.meta.env.VITE_SIMPLE_HOST_ORIGIN
+const simple = await connect({ targetOrigin })
 const record = await simple.records.current()
 
 await record.update({ first_name: 'Ada' }) // Stages values and runs update Behavior.
@@ -109,9 +120,9 @@ if (!result.ok) {
 ```
 
 Connect once when the Space starts and reuse the returned client. One embedded iframe has one host MessagePort handshake.
-`targetOrigin` is the host's origin, not a full URL. If the embedding setup
-does not provide a referrer, supply the host origin from the Space's trusted
-configuration.
+`targetOrigin` is the exact HTTP(S) host origin, not a full URL. In a Vite Space,
+set `VITE_SIMPLE_HOST_ORIGIN` from trusted deployment configuration; the SDK
+does not infer it from `document.referrer`.
 
 `simple.records.current()` returns the platform-owned record for the current
 record page. Its handle exposes immutable snapshots, `update(values)`, and
@@ -196,8 +207,8 @@ public APIs. When a Space needs fully custom presentation, keep using the
 record handle's `snapshot()`, `update()`, and `submit()` commands.
 
 For collections, the UI Kit also provides database-backed `ListView`,
-`DataGrid`, and `Board`. Their private bridge requires the planned SDK
-`^3.2.0` release, which is not yet published. Inbox remains platform-only;
+`DataGrid`, and `Board`. Their private bridge first shipped in SDK `4.0.0`, and
+the UI Kit requires `^4.0.0`. Inbox remains platform-only;
 standalone filter-builder components are private. See the
 [UI Kit collection contracts](../space-ui/README.md#managed-database-backed-views).
 
@@ -308,6 +319,28 @@ the platform's navigation message already carried them, and they leave room
 for platform targets a browser has no name for.
 `open()` returns `void` as soon as the request is posted. The host gives no
 confirmation, and a host without the navigation handler ignores the message.
+
+To open an address outside the platform, pass an absolute HTTPS `url` in place
+of the `path`. It opens only in a new tab, so `target: 'new-tab'` is required.
+`open()` takes `NavigationOpenOptions` (`{ path, target? }`) or
+`NavigationOpenUrlOptions` (`{ url, target: 'new-tab' }`):
+
+```ts
+simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
+```
+
+The platform opens it with `noopener` and `noreferrer`, so the new tab has no
+handle back to the platform tab. `open()` first answers `'unavailable'` when
+the host is not HTTPS or has no navigation bridge. Only then does it check the
+`url`, and throw `SpaceProtocolError` with code `'invalid_request'` for a `url` with
+`'same-tab'` or with no target, a `url` that is not HTTPS, a `url` that
+carries a username or a password, and options that hold both a `path` and a
+`url`, or neither. The SDK sends the address as the browser parses it. A
+platform that opens only its own pages does not open it, and sends no reply.
+
+The platform opens an outside address only when the Space lists its origin
+under `permissions.links` in its manifest, for example `https://*.example.com`.
+An unlisted address does not open.
 
 ### Space context
 
@@ -749,7 +782,7 @@ an editor with TSDoc support recognizes it instead of flagging it as unknown.
 
 The AI module provides powerful capabilities for working with unstructured data.
 
-The `transcription` option on `extract`, `summarize`, `transcribe`, and `transcribePages` selects the reader for scanned pages; omission or `'standard'` preserves the default behavior.
+The `transcription` option on `extract`, `summarize`, and `transcribePages` selects the reader for scanned pages; omission or `'standard'` preserves the default behavior.
 `'precise'` costs more and is for pages where exact characters matter (codes, part numbers); text pages are unaffected.
 
 ```typescript
@@ -801,29 +834,6 @@ const result = await summarize(
 )
 
 console.log(result.data) // "This document outlines..."
-```
-
-#### Transcribe Audio/Video
-
-Transcribe audio or video files with optional participant identification:
-
-```typescript
-import { transcribe } from '@simpleplatform/sdk/ai'
-
-const result = await transcribe(
-  audioFile,
-  {
-    includeTimestamps: true,
-    includeTranscript: true,
-    participants: ['Customer', 'Support Agent'],
-    summarize: true
-  },
-  request.context
-)
-
-console.log(result.data.transcript) // "[00:15] Customer: I need help with..."
-console.log(result.data.summary) // "Customer called regarding..."
-console.log(result.data.participants) // ["Customer", "Support Agent"]
 ```
 
 #### Transcribe PDF Pages

@@ -1,5 +1,5 @@
-- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires the compatible SDK 3.2.0 bridge; published 3.1.0 lacks it. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
-- **Last updated:** 2026-10-23
+- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^4.1.0` for the canonical GraphQL `RecordWhere` type; 4.0.0 remains the first published release with the compatible bridge. SDK 3.2.0 was never released and published 3.1.0 lacks the bridge. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
+- **Last updated:** 2026-11-29
 - **Scope:** The browser-safe, framework-neutral SDK surface used by embedded Simple Spaces, its managed React UI entry point, and its future portal-compatible transport boundary.
 - **Out of scope:** Public form schemas/editor registries, host record runtime internals, record-page layout, Space selection, customer-Space migration, and public-portal server implementation.
 
@@ -132,9 +132,7 @@ iframe, separate view protocol, caller-supplied row payload, or direct database
 client. Platform Inbox presets remain in the shared serialized Custom View
 contract, but only platform collection routes render them.
 
-Type names omit a version suffix. The saved `views` preset-set envelope, filter
-expressions, and tile layouts keep their `version: 1` fields so stored JSON can
-be versioned independently from SDK identifiers.
+Type names omit a version suffix. The saved `views` preset-set envelope and tile layouts use `version: 1`. Preset and controlled filters require native `RecordWhere` object syntax and have no filter-specific version. The UI Kit checks shape; the platform validates fields and operators. General read-path shorthand normalization is not part of the saved preset contract.
 
 The source is a database metadata identity:
 
@@ -147,17 +145,17 @@ const source: RecordSource = {
 
 const preset: ListPreset = {
   config: {
-    orderBy: [{ direction: 'asc', fieldName: 'display_name' }],
     tile: {
       detailFieldNames: ['team'],
-      presentation: 'person',
-      subtitleFieldName: 'role',
+      presentation: 'standard',
+      subtitleFieldNames: ['role'],
       titleFieldName: 'display_name',
       version: 1,
     },
   },
   id: 'people',
   kind: 'list',
+  orderBy: [{ direction: 'asc', fieldName: 'display_name' }],
   title: 'People',
 }
 
@@ -195,6 +193,38 @@ binds safe fields; the host retains typography, focus, theme, media delivery,
 responsive behavior, and accessibility. A list tile may differ from the same
 record's compact reference or future Board card because each surface owns its
 layout choice.
+
+### Collection callbacks, refresh, and host UI — implemented in the isolated upgrade worktrees
+
+Managed List, DataGrid, and Board accept `toolbarActions`, `rowActions`,
+`onSelectionChange`, and `refreshKey`. The host renders bounded action buttons,
+while callbacks remain app code and receive identity-only references for selected
+loaded records. Changing `refreshKey` invalidates this collection's record/count/
+summary cache without remounting the view or discarding sort/filter state.
+Platform Inbox shares search, empty/error/retry behavior but remains platform-only.
+
+`simple.ui.createRecord.open({ appId, tableName, defaults? })` opens the standard
+platform form and resolves to the saved record reference or `null` on cancellation
+(`simple.ui.newRecord.open` is retained as an alias for backwards compatibility).
+`simple.ui.panel.open({ kind: 'record', appId, tableName, recordId })` opens a
+standard record (including its configured Record Space), while
+`simple.ui.panel.open({ kind: 'space', spaceId })` opens an app-owned Space for
+custom workflows. Awaiting `panel.open()` settles when the panel closes (matching modal lifecycle),
+resolving to `{ closed: true, id }`. `panel.close(id?)` closes a panel owned by that connection.
+The drawer panel renders without overlapping header close buttons, allowing dismissal via backdrop
+or Escape. These APIs require negotiated host UI transport and return `unavailable` only
+when invoked without it. The host owns the visible source label, modal/panel
+chrome, permission checks, mobile drawer, and session cleanup; arbitrary HTML,
+remote URLs, or parent DOM access are not accepted by this contract.
+
+The October 27 checkout exposed a base cross-repository mismatch: UI Fixture and
+the platform used `standard`/`media`/`message`, `subtitleFieldNames`, avatar visuals,
+`badgeStyle`, and native filters, while SDK source still validated seven older
+presentations, a scalar subtitle, and `FilterExpression`. This coordinated change
+aligns managed SDK props with the platform and copies the shared contract corpus.
+Older FilterExpression decisions below are historical; the current UI Kit does not
+export a second filter type, validator, or translator. Shipping requires the
+platform and SDK/UI Kit to be released together.
 
 An embedded Space does not need a record route to use the SDK. Record protocol negotiation is an optional capability of the general browser transport.
 
@@ -312,6 +342,18 @@ accepts only HTTPS navigation targets.
 `'same-tab'` opens the path in the platform tab the Space is shown in (a Space
 cannot navigate its own frame); `'new-tab'` opens it in a new browser tab. The
 target defaults to `'same-tab'`. The SDK sends the value to the host unchanged.
+
+```ts
+simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
+```
+
+In place of `path`, the same call takes an absolute HTTPS `url` outside the
+platform, never both. A `url` requires `target: 'new-tab'`. Before posting,
+the SDK refuses with `invalid_request` a `url` with `'same-tab'` or no target, a
+`url` that is not HTTPS, a `url` carrying a username or a password, and options
+holding both a `path` and a `url` or neither. It posts the parsed address on
+the same `NAVIGATE_REQUEST`. The host checks it again and opens it with
+`noopener,noreferrer`; `'same-tab'` stays limited to the host's own origin.
 
 ### Managed React record form — implemented locally
 
@@ -963,7 +1005,7 @@ secret decryption, and parent-frame navigation.
 ### 2026-10-11 — Require the SDK bridge before publishing managed views
 
 - **Decision:** Set the UI Kit SDK peer range and the generated Space dependency to `@simpleplatform/sdk@^3.1.0`; retain the `0.0.0` peer exception for linked packages in this workspace. Make the release workflow publish a changed SDK before UI Kit and confirm a compatible SDK is already present on npm before staging UI Kit.
-- **Historical assumption, corrected October 23:** This decision incorrectly attributed the bridge to published SDK 3.1.0. Its artifact lacks the bridge. The corrected floor is the planned 3.2.0 release, and artifact execution replaces version-presence checks.
+- **Historical assumption, corrected October 23 and October 25:** This decision incorrectly attributed the bridge to published SDK 3.1.0. Its artifact lacks the bridge. October 23 proposed a 3.2.0 floor, but that version was never released; SDK 4.0.0 is the first published release with the bridge. Artifact execution replaces version-presence checks.
 - **Boundary:** The bridge stays private and is not added to the SDK's exports or public client type. Future UI Kit-only releases remain possible once an SDK satisfying the peer range is published.
 
 ### 2026-10-12 — Keep managed views database-backed and compose them through the existing bridge
@@ -1011,9 +1053,67 @@ The October 14 browser correction hosted the Space page in a clipped platform su
 - **Decision:** Require SDK `^3.2.0` for managed collection views, retain the explicit local `0.0.0` override, publish SDK before UI Kit, and execute the registry SDK artifact to verify bridge and GraphQL forwarding. Correct invalid-source recovery and remove the Space reference override so all record links follow `onItemOpen`.
 - **Private lifecycle:** Prefer managed form protocol v3 while retaining v2 model rendering. Correlated host check/prepare/discard requests aggregate mounted managed forms, serialize mutations, and report dirty/busy state. Preparation applies validated updates before the host submits; discard waits for local work before the host resets its baseline. Unsupported or disconnected draft coordination blocks platform Inbox navigation with an error. No public lifecycle or standalone filter API is added.
 - **Evidence:** SDK 242 tests and UI Kit 115 tests pass. Published 3.1.0 fails the built-bridge check; the local packed SDK passes. SDK 3.2.0 is planned and remains unpublished; final clean registry installation follows its release.
+- **Historical assumption, corrected October 25:** SDK 3.2.0 was never released. SDK 4.0.0 carries the bridge, and the UI Kit now requires `^4.0.0` with the local `0.0.0` override retained.
 
 ### 2026-10-23 — Keep version suffixes out of public managed-view names
 
 - **Decision:** Export managed-view contracts and validators with stable unversioned names such as `DataGridPreset` and `validateDataGridPreset`. Keep `V1` suffixes in internal SDK implementation symbols only.
 - **Reason:** Public names describe the API concept; the serialized JSON already carries its format version.
-- **Boundary:** Saved view, filter, and tile objects keep `version: 1`. This is a source-level and export-name change only; existing serialized Custom View data remains readable.
+- **Boundary:** At that time saved view presets and tile objects used `version: 1`. The preset-set envelope decision was superseded on 2026-10-29; tile layout version 1 remains current.
+
+### 2026-10-25 — Require the first published SDK with the managed UI bridge
+
+- **Decision:** Require SDK `^4.0.0` for managed views, retaining the explicit local `0.0.0` peer override.
+- **Reason:** SDK 3.2.0 was never released; SDK 4.0.0 carries the bridge. The UI Kit release failed because the registry could not resolve the obsolete `^3.2.0` requirement.
+- **Supersedes:** The planned 3.2.0 floor in the October 11 correction and October 23 release decision. SDK-before-UI-Kit publication and the registry artifact bridge check remain unchanged.
+
+### 2026-10-25 — Use native RecordWhere for every managed-view filter
+
+- **Decision:** Custom View presets, Space view props, URL state, dashboard/reference composition, and GraphQL variables use the same native GraphQL-shaped RecordWhere object. The platform owns the single shared filter editor; the UI Kit exposes managed views and controlled filter props, not a second editor implementation.
+- **Reason:** A second public predicate tree and per-surface converters can change operands or lose nested conditions. The database already owns operator and operand semantics.
+- **Boundary:** The SDK reuses the GraphQL `RecordWhere` type and passes filters to the host unchanged. The platform owns the single runtime structural/schema validator before a query; authorization remains server-owned. Backend-relative date evaluation is deferred; current UI date shortcuts become absolute bounds.
+- **Supersedes:** The October 11/12 managed-view decisions that described filters as FilterExpression or FilterExpressionV1.
+- **Current architecture:** See simple/architecture_history/filter-standardization-implementation.md, simple/architecture_history/filter-standardization.md (historical proposal), and simple/architecture_history/space-views.md.
+
+### 2026-10-25 — Require SDK GraphQL RecordWhere type for the UI Kit
+
+- **Decision:** Raise the UI Kit SDK peer floor to `^4.1.0`; managed views import the public `RecordWhere` type from `@simpleplatform/sdk/graphql`.
+- **Reason:** Keeping a second UI Kit filter type would let the consumer package and GraphQL SDK drift independently.
+- **Release order:** Publish the SDK change before the UI Kit release. The host platform remains the runtime filter validator and does not depend on the Space SDK.
+
+### October 27, 2026 — Latest managed-view props after runtime loading
+
+- **Fix:** `sdks/space-ui/src/react/record-view.tsx` reads and validates
+  `propsRef.current` after `loadRuntime()` completes, immediately before mounting.
+  Capturing it before the await could leave records using an initial filter
+  while a dashboard already showed newer filtered aggregates.
+- **Evidence:** A delayed-runtime test first reproduced the stale filter, source,
+  and callback; the fix passes the UI Kit source build and all 121 UI Kit tests.
+- **Local integration:** UI Fixtures uses an existing generated UI Kit contract
+  build with `RecordWhere`; this checkout's source now incorporates the
+  canonical `RecordWhere` and 3-tile presentations.
+
+### 2026-10-27 — Add collection controls and framework-neutral host forms/panels
+
+- **Decision:** Keep collection search, retry/empty states, and selected-record execution in the shared host renderer. Add identity-only callback actions and a refresh key to managed views. Add independently negotiated standard new-record and host-panel capabilities under `simple.ui`.
+- **Reason:** Space builders can compose the existing platform workflows without copying forms, list machinery, or overlay behavior. Record/Space panel content provides extensibility without accepting arbitrary HTML or remote URLs in trusted chrome.
+- **Contract correction:** Align the managed SDK contract with the platform tile/native-filter format and SDK `^4.1.0` GraphQL type. The platform remains the runtime structural/schema validator; the UI Kit does not duplicate it. Earlier managed FilterExpression/legacy tile format assumptions remain historical.
+- **Validation before main reconciliation:** The native shared corpus and managed adapter suite passed 79 tests; host UI SDK input/result/transport tests passed 5 tests. Tile & View Studio passed typecheck, 7 tests, and production build, exercising create/cancel refresh, selected identities, and host panel calls. Re-run release gates against the reconciled main bases before publication.
+
+### 2026-10-29 — Proposed a managed-view preset version bump (superseded)
+
+- **Proposal:** The saved view-set envelope would use `version: 2`; filters use native `RecordWhere` only. The proposal was corrected on 2026-10-30; keep the envelope at version 1.
+- **Retained behavior:** Reject shorthand and the former predicate-tree filter shape without a legacy reader or migration. Update platform validation, SDK validation, fixtures, public docs, and scaffold guidance together.
+- **Reason:** A single persisted filter language keeps Custom Views, Space props, URLs, dashboards, references, and GraphQL variables aligned.
+
+### 2026-10-30 — Keep the saved view-set envelope at version 1
+
+- **Decision:** Keep saved `customization.views` at `version: 1` and require native `RecordWhere` in persisted filters. Tile layouts remain `version: 1`.
+- **Compatibility:** Do not add a compatibility reader or migration for prior filter shapes. General read-path shorthand normalization remains separate from the saved preset contract.
+
+### 2026-11-29 — Open an outside HTTPS address in a new tab through `navigation.open`
+
+- **Decision:** `simple.navigation.open()` takes either a host-relative `path`, as before, or an absolute HTTPS `url` outside the platform, never both. `NavigationOpenOptions` stays `{ path, target? }` but gains an optional `url?: never`, so a type that extends it with its own `url` field no longer compiles, and a new `NavigationOpenUrlOptions` is `{ url, target: 'new-tab' }`; `open()` takes `NavigationOpenOptions | NavigationOpenUrlOptions`, so a `url` is typed and accepted only with `target: 'new-tab'`. Before posting, the SDK refuses with `invalid_request` a `url` with `'same-tab'` or no target, a `url` that is not HTTPS, a `url` carrying a username or a password, and options holding both a `path` and a `url` or neither. It posts the parsed address on the existing `NAVIGATE_REQUEST` `{ url, target }`; the `path` form is unchanged.
+- **Reason:** A Space needs to send people to pages outside the platform, such as documentation or a partner's site, and a sandboxed frame cannot open them reliably by itself. The platform host now opens such an address for `'new-tab'` only, with `noopener,noreferrer`, and keeps `'same-tab'` on its own origin. Extending the one navigation call keeps a single capability for "open a page" instead of a second function for the same job. Adding a second options type, rather than turning `NavigationOpenOptions` into a union, keeps code that reads its `path` as a string compiling. The SDK refuses early so a Space learns of a bad address from a structured error rather than from a request the host silently drops; the host still checks every address itself, and opens one only when the Space lists its origin under `permissions.links`, empty by default like the Space's other permissions.
+- **Boundary:** No protocol negotiation is added. A platform that opens only its own pages does not open an outside address and, as for a path, sends no reply. A connection whose host origin is not HTTPS, or that has no navigation bridge, still answers `unavailable` for both forms; the `url`'s own HTTPS and credential checks run after those two, as the path's host check does.
+- **Supersedes:** the 2026-10-07 boundary "The SDK accepts only a single-slash host-relative path", which now holds for `path` alone.

@@ -51,7 +51,6 @@ what the action is, what it accepts, and what it does:
 ```rust
 use simpleplatform_sdk::prelude::*;
 
-/// The lead to close, and the one it is a duplicate of.
 #[derive(Deserialize, Schema)]
 struct Input {
     /// The lead to close, by identifier.
@@ -74,19 +73,20 @@ struct Found {
 
 #[derive(Deserialize)]
 struct Closed {
-    result: Affected,
+    result: ClosedLead,
 }
 
 #[derive(Deserialize)]
-struct Affected {
-    affected_rows: i64,
+struct ClosedLead {
+    id: String,
+    status: String,
 }
 
 #[derive(Serialize)]
 struct Output {
     closed: String,
     merged_into: String,
-    rows_changed: i64,
+    status: String,
 }
 
 const IDLE_LEAD: &str = r#"
@@ -99,10 +99,11 @@ const IDLE_LEAD: &str = r#"
 const CLOSE_LEAD: &str = r#"
   mutation CloseLead($id: ID!, $merged: ID!) {
     result: update_crm__lead(
-      where: {id: {_eq: $id}}
+      id: $id
       _set: {status: "closed", merged_into: $merged}
-    ) {
-      affected_rows
+    ) @expect(affected_rows: 1) {
+      id
+      status
     }
   }"#;
 
@@ -115,6 +116,7 @@ const CLOSE_LEAD: &str = r#"
 /// @shortdesc Close a duplicate lead, pointing it at the surviving record.
 /// @usewhen A lead is a duplicate of one already in the system.
 /// @usewhen Two leads share a contact and one should be retired.
+/// @Payload Input
 fn handler(request: Request<Input>) -> Result<Output, Error> {
     if request.data.lead_id == request.data.duplicate_of {
         return Err(Error::invalid("A lead cannot be a duplicate of itself.")
@@ -137,14 +139,18 @@ fn handler(request: Request<Input>) -> Result<Output, Error> {
     )?;
 
     Ok(Output {
-        rows_changed: closed.result.affected_rows,
-        closed: request.data.lead_id,
+        closed: closed.result.id,
         merged_into: request.data.duplicate_of,
+        status: closed.result.status,
     })
 }
 
 fn main() { simple::run(handler) }
 ```
+
+An update names its record by `id` and returns that record's fields.
+`@expect(affected_rows: 1)` refuses the write when no lead has that id; without
+it the result is `null`.
 
 No lifetimes, no `async`, no `unsafe`, no envelope, no context threading, one
 import line.
@@ -173,7 +179,7 @@ The Rust SDK is organised into focused modules for different capabilities:
 | ------------ | ----------------------------- | ------------------------------------------------------ |
 | **Core**     | `simpleplatform_sdk::prelude` | Request handling and action execution                  |
 | **Schema**   | `simple::Schema`              | Member constraints, checked as you write them          |
-| **AI**       | `simple::ai`                  | AI operations (extract, summarize, transcribe)         |
+| **AI**       | `simple::ai`                  | AI operations (extract, summarize, transcribe_pages)   |
 | **GraphQL**  | `simple::graphql`             | Database queries and mutations                         |
 | **HTTP**     | `simple::http`                | External HTTP requests                                 |
 | **Settings** | `simple::settings`            | Application settings retrieval                         |
@@ -181,7 +187,7 @@ The Rust SDK is organised into focused modules for different capabilities:
 | **Tasks**    | `simple::tasks`               | Creating tasks from server actions                     |
 | **Errors**   | `simple::{Error, Fault}`      | Typed failures, and what `?` converts into             |
 | **Codes**    | `simple::codes`               | The canonical failure vocabulary: `Code`, `Category`   |
-| **Host**     | `simple::host`                | The `Transport` an action reaches the platform through |
+| **Host**     | `simple::host`                | Calling any host function by name, and its `Transport` |
 | **Testing**  | `simple::testing`             | Host seam for tests, with no wasm build                |
 
 Every one of them is reached through `simple`, which the prelude brings in — so
@@ -210,6 +216,12 @@ What an action is, and what its input looks like, is written where the code is �
 in the doc comments and on the members themselves. There is nothing to keep in
 step by hand.
 
+The build reads the input schema from the struct named `Payload`, or from the
+one a `@Payload <Name>` line names, as `@Payload Input` does in the examples
+below. The action's description is the doc comment on that struct when it has
+one, and the handler's otherwise — which is why these examples write the
+description on the handler and leave `Input` without one.
+
 #### The four tags
 
 Four tags describe the action, written with `///` in the doc comment above the
@@ -225,6 +237,7 @@ handler — the same comment that carries its description:
 /// @shortdesc Close a duplicate lead, pointing it at the surviving record.
 /// @usewhen A lead is a duplicate of one already in the system.
 /// @usewhen Two leads share a contact and one should be retired.
+/// @Payload Input
 fn handler(request: Request<Input>) -> Result<Output, Error> {
     // ...
 }
@@ -258,6 +271,7 @@ only when the action is read-only:
 /// @shortdesc Look up a lead's open activity.
 /// @usewhen A caller wants a lead's current open activity.
 /// @parallelsafe
+/// @Payload Input
 fn handler(request: Request<Input>) -> Result<Output, Error> {
     // reads only — no writes, no outbound calls
 }
@@ -343,7 +357,7 @@ holds it, with the accepted grammar in the message.
 The AI module works on unstructured data: a document handle, a piece of text, or
 an object you already hold.
 
-The `transcription` option on `extract`, `summarize`, `transcribe`, and `transcribe_pages` selects the reader for scanned pages; omission or `Transcription::Standard` preserves the default behavior.
+The `transcription` option on `extract`, `summarize`, and `transcribe_pages` selects the reader for scanned pages; omission or `Transcription::Standard` preserves the default behavior.
 `Transcription::Precise` costs more and is for pages where exact characters matter (codes, part numbers); text pages are unaffected.
 
 ```rust
@@ -405,31 +419,6 @@ let written = simple::ai::summarize(
 )?;
 
 written.data; // "A refund was agreed."
-```
-
-#### Transcribe Audio/Video
-
-The prompt and the schema are written for you from what you ask for, which is
-why the answer is a `Transcript` rather than a type you have to name:
-
-```rust
-let heard = simple::ai::transcribe(
-    json!({ "file_hash": "c07b…", "mime_type": "audio/mpeg" }),
-    TranscribeOptions {
-        include_transcript: true,
-        include_timestamps: true,
-        summarize: true,
-        participants: simple::ai::Participants::Named(vec![
-            "Customer".to_string(),
-            "Agent".to_string(),
-        ]),
-    },
-    Options::default(),
-)?;
-
-heard.data.language; // "en"
-heard.data.transcript; // Some("[00:15] Customer: My order is late…")
-heard.data.summary; // Some("The customer was refunded.")
 ```
 
 #### Transcribe PDF Pages
@@ -710,6 +699,32 @@ Storing the file and attaching it are separate steps, and attaching it is the
 one that changes tenant data — write the handle into the `:document` field with
 `simple::graphql::mutate` once you have it. A credential is rendered by its
 `Debug` as its scheme and its username, so a token never lands in a log line.
+
+### Host Module
+
+The modules above each call a host function for you. `simple::host::execute`
+calls one by name, for a host function that has no wrapper of its own. It is
+the Rust counterpart of `execute` in the TypeScript SDK's
+`@simpleplatform/sdk/host`. The parameters are anything that serialises to JSON,
+sent as they serialise, and the result is read into the type the call site asks
+for.
+
+Which host functions exist depends on the platform. `example/echo` below is an
+imaginary name:
+
+```rust
+let echoed: String = simple::host::execute("example/echo", json!({ "text": "hello" }))?;
+```
+
+There is no context to pass, as there is none for any other call here: the host
+assembles the execution context for every call itself. A host that refused, or
+gave no reply, answers with `Error::Host`; for a refusal the message is
+`example/echo failed: ` followed by the host's own reason. A reply that is not
+JSON, or a result that does not fit the type asked for, answers with
+`Error::Json` after the call has run; ask for `Value` to see what it answered.
+Parameters that cannot be serialised answer with `Error::Json` and nothing is
+sent. With no host installed, or before the action has started, the answer is
+`Error::Domain`.
 
 ### Errors
 
