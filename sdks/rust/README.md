@@ -190,6 +190,9 @@ The Rust SDK is organised into focused modules for different capabilities:
 | **Host**     | `simple::host`                | Calling any host function by name, and its `Transport` |
 | **Testing**  | `simple::testing`             | Host seam for tests, with no wasm build                |
 
+The web calls are `search_web`, `parse_web` and `ask_web`; see the Web Search
+examples below.
+
 Every one of them is reached through `simple`, which the prelude brings in — so
 the one import line above is still the whole of what an action imports. The
 prelude also carries the types a call site has to write down: the options a call
@@ -500,6 +503,22 @@ let found: Value = simple::ai::search_face(
 )?;
 
 let removed = simple::ai::delete_face(&[face_id])?;
+```
+
+#### Web Search
+
+Find pages, read addresses, and answer questions with their sources:
+
+```rust
+use simple::ai::{AskWeb, ParseWeb, SearchWeb};
+
+let found = simple::ai::search_web("public transit plans", SearchWeb::default())?;
+let read = simple::ai::parse_web(&["https://example.com"], ParseWeb::default())?;
+let answer = simple::ai::ask_web("When was the first public library founded?", AskWeb::default())?;
+
+println!("{}", found.pages[0].url);
+println!("{}", read.pages[0].url);
+println!("{:?}", answer.answer);
 ```
 
 A document handle whose file is still pending is uploaded before the operation

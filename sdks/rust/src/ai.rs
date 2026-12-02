@@ -5,7 +5,8 @@
 //! and [`transcribe_pages`] reads the pages of a PDF that have no text of
 //! their own from their images. Three more hold the tenant's face collection:
 //! [`enroll_face`], [`search_face`] and [`delete_face`]. [`transcribe`] is
-//! withdrawn.
+//! withdrawn. Three web calls find pages, read them and answer questions:
+//! [`search_web`], [`parse_web`] and [`ask_web`].
 //!
 //! ```
 //! # use simpleplatform_sdk::prelude::*;
@@ -122,6 +123,15 @@ const FACE_SEARCH: &str = "action:ai/face/search";
 
 /// The host action that removes faces from the tenant's collection.
 const FACE_DELETE: &str = "action:ai/face/delete";
+
+/// The host action that searches the web.
+const WEB_SEARCH: &str = "action:ai/web/search";
+
+/// The host action that reads web pages.
+const WEB_PARSE: &str = "action:ai/web/parse";
+
+/// The host action that answers a question from the web.
+const WEB_ASK: &str = "action:ai/web/ask";
 
 /// The size of model an operation runs on.
 ///
@@ -632,6 +642,200 @@ pub struct FaceSearch {
     pub similarity_threshold: Option<f64>,
 }
 
+/// Options for finding pages on the web.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchWeb {
+    /// The most pages to answer with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+
+    /// How broadly to search.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub depth: Option<String>,
+
+    /// The kind of page to find.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+
+    /// Domains to search within.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Vec<String>>,
+
+    /// Domains to leave out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skip_sites: Option<Vec<String>>,
+
+    /// Keep pages published after this date or date-time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_after: Option<String>,
+
+    /// Keep pages published before this date or date-time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_before: Option<String>,
+
+    /// Prefer pages from this country.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+
+    /// Require content no older than this many hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fresh_within_hours: Option<u32>,
+
+    /// Include each page's full text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_text: Option<bool>,
+
+    /// Focus the page excerpts on this topic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+
+    /// Add a plain or structured summary of each page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<Value>,
+
+    /// Fill fields from this JSON Schema.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<Value>,
+}
+
+/// Options for reading pages from their addresses.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParseWeb {
+    /// Include each page's full text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_text: Option<bool>,
+
+    /// Focus the page excerpts on this topic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+
+    /// Add a plain or structured summary of each page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<Value>,
+
+    /// Read this many linked pages from each site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subpages: Option<u32>,
+
+    /// Require content no older than this many hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fresh_within_hours: Option<u32>,
+}
+
+/// Options for answering a question from the web.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskWeb {
+    /// Fill the answer in the shape described by this JSON Schema.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema: Option<Value>,
+
+    /// Prefer pages from this country.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+}
+
+/// A page found on the web.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebPage {
+    /// The page's address.
+    pub url: String,
+    /// The page's title, when it provides one.
+    pub title: Option<String>,
+    /// When the page was published, when known.
+    pub published_at: Option<String>,
+    /// The page's author, when known.
+    pub author: Option<String>,
+    /// Excerpts from the page, when requested.
+    pub excerpts: Option<Vec<String>>,
+    /// The page's full text, when requested.
+    pub text: Option<String>,
+    /// The page's summary, when requested.
+    pub summary: Option<Value>,
+}
+
+/// A page used to answer a field.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSource {
+    /// The source page's address.
+    pub url: String,
+    /// The source page's title, when known.
+    pub title: Option<String>,
+    /// When the source page was published, when known.
+    pub published_at: Option<String>,
+}
+
+/// The pages and confidence reported for one structured field.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebFieldSource {
+    /// The name of the field this source supports.
+    pub field: String,
+    /// Pages that support the field's value.
+    pub sources: Vec<WebSource>,
+    /// The reported confidence for the value.
+    pub confidence: Option<String>,
+}
+
+/// A page that was read or could not be read.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedWebPage {
+    /// The requested page's address.
+    pub url: String,
+    /// Whether the page was read.
+    pub ok: bool,
+    /// The page's title, when it provides one.
+    pub title: Option<String>,
+    /// When the page was published, when known.
+    pub published_at: Option<String>,
+    /// The page's author, when known.
+    pub author: Option<String>,
+    /// The page's full text, when requested.
+    pub text: Option<String>,
+    /// Excerpts from the page, when requested.
+    pub excerpts: Option<Vec<String>>,
+    /// The page's summary, when requested.
+    pub summary: Option<Value>,
+    /// Why the page could not be read, when `ok` is false.
+    pub failure: Option<String>,
+}
+
+/// The pages found and any structured values requested by a schema.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchWebResult {
+    /// The pages found, best match first.
+    pub pages: Vec<WebPage>,
+    /// Structured values filled from the pages, when a schema was given.
+    pub data: Option<Value>,
+    /// The pages used to fill the structured values, when present.
+    pub field_sources: Option<Vec<WebFieldSource>>,
+}
+
+/// The pages read from the requested addresses.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ParseWebResult {
+    /// Pages read in request order, with linked pages after their page.
+    pub pages: Vec<ParsedWebPage>,
+}
+
+/// The answer and the pages it came from.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskWebResult {
+    /// The answer in prose, when no schema was given.
+    pub answer: Option<String>,
+    /// The structured answer, when a schema was given.
+    pub data: Option<Value>,
+    /// Pages the answer came from.
+    pub sources: Vec<WebSource>,
+}
+
 /// Read structured data out of an input, against a schema you give.
 ///
 /// The schema is the contract the answer is held to, and the type parameter is
@@ -1006,6 +1210,80 @@ pub fn delete_face(face_ids: &[String]) -> Result<Vec<String>, Error> {
                 .collect()
         })
         .unwrap_or_default())
+}
+
+/// Find pages on the web that match a query.
+///
+/// ```
+/// # use simpleplatform_sdk::prelude::*;
+/// # use simpleplatform_sdk::ai::SearchWeb;
+/// # use simpleplatform_sdk::testing;
+/// # let _session = testing::install(|_name, _params| Ok(json!({ "pages": [] })));
+/// let found = simple::ai::search_web(
+///     "public transit plans",
+///     SearchWeb { limit: Some(5), ..Default::default() },
+/// )?;
+/// assert!(found.pages.is_empty());
+/// # Ok::<(), Error>(())
+/// ```
+pub fn search_web(query: &str, options: SearchWeb) -> Result<SearchWebResult, Error> {
+    call_web(WEB_SEARCH, json!({ "query": query, "options": options }))
+}
+
+/// Read pages from their addresses.
+///
+/// ```
+/// # use simpleplatform_sdk::prelude::*;
+/// # use simpleplatform_sdk::ai::ParseWeb;
+/// # use simpleplatform_sdk::testing;
+/// # let _session = testing::install(|_name, _params| Ok(json!({ "pages": [] })));
+/// let read = simple::ai::parse_web(&["https://example.com"], ParseWeb::default())?;
+/// assert!(read.pages.is_empty());
+/// # Ok::<(), Error>(())
+/// ```
+pub fn parse_web(urls: &[&str], options: ParseWeb) -> Result<ParseWebResult, Error> {
+    call_web(WEB_PARSE, json!({ "urls": urls, "options": options }))
+}
+
+/// Answer a question from the web and include the pages it came from.
+///
+/// ```
+/// # use simpleplatform_sdk::prelude::*;
+/// # use simpleplatform_sdk::ai::AskWeb;
+/// # use simpleplatform_sdk::testing;
+/// # let _session = testing::install(|_name, _params| Ok(json!({ "answer": "1895", "sources": [] })));
+/// let answer = simple::ai::ask_web("When was the first public library founded?", AskWeb::default())?;
+/// assert_eq!(answer.answer.as_deref(), Some("1895"));
+/// # Ok::<(), Error>(())
+/// ```
+pub fn ask_web(question: &str, options: AskWeb) -> Result<AskWebResult, Error> {
+    call_web(WEB_ASK, json!({ "question": question, "options": options }))
+}
+
+fn call_web<T: DeserializeOwned>(action: &str, payload: Value) -> Result<T, Error> {
+    let answer = host::transport()?
+        .call(action.to_string(), payload)
+        .map_err(|error| strip_web_action_prefix(error, action))?;
+
+    Ok(serde_json::from_value(answer)?)
+}
+
+fn strip_web_action_prefix(error: Error, action: &str) -> Error {
+    match error {
+        Error::Host(fault) => {
+            let prefix = format!("{action} failed: ");
+            if let Some(message) = fault.message().strip_prefix(&prefix) {
+                Error::Host(Fault::new(fault.code().clone(), message))
+                    .category_of(fault.category())
+                    .retryable(fault.retryable())
+                    .details(fault.details().clone())
+                    .hint(fault.hint())
+            } else {
+                Error::Host(fault)
+            }
+        }
+        other => other,
+    }
 }
 
 /// One operation: upload what is pending, ask the primitive, read the answer.
@@ -2731,6 +3009,121 @@ mod tests {
                 subject_id: "EMP-42".to_string()
             }]
         );
+    }
+
+    #[test]
+    fn web_calls_send_only_the_options_the_caller_sets_and_decode_their_answers() {
+        let session = testing::install(|name, params| match name.as_str() {
+            WEB_SEARCH => {
+                assert_eq!(
+                    params,
+                    json!({
+                        "query": "public transit plans",
+                        "options": { "limit": 10, "freshWithinHours": 0, "fullText": false }
+                    })
+                );
+                Ok(json!({
+                    "pages": [{ "url": "https://example.com/transit", "title": "Transit plans", "excerpts": ["A new plan"] }],
+                    "data": { "city": "Example" },
+                    "fieldSources": [{
+                        "field": "city",
+                        "sources": [{ "url": "https://example.com/transit", "title": "Transit plans" }],
+                        "confidence": "high"
+                    }]
+                }))
+            }
+            WEB_PARSE => {
+                assert_eq!(
+                    params,
+                    json!({
+                        "urls": ["https://example.com/transit", "https://example.org/plan"],
+                        "options": { "fullText": false, "subpages": 0 }
+                    })
+                );
+                Ok(json!({
+                    "pages": [
+                        { "url": "https://example.com/transit", "ok": true, "title": "Transit plans", "text": "A new plan" },
+                        { "url": "https://example.org/plan", "ok": false, "failure": "blocked" }
+                    ]
+                }))
+            }
+            WEB_ASK => {
+                assert_eq!(
+                    params,
+                    json!({
+                        "question": "When was the first public library founded?",
+                        "options": { "country": "US" }
+                    })
+                );
+                Ok(json!({
+                    "answer": "1895",
+                    "sources": [{ "url": "https://example.com/history", "title": "Library history" }]
+                }))
+            }
+            other => panic!("unexpected host action: {other}"),
+        });
+
+        let found = search_web(
+            "public transit plans",
+            SearchWeb {
+                limit: Some(10),
+                fresh_within_hours: Some(0),
+                full_text: Some(false),
+                focus: None,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(found.pages[0].title.as_deref(), Some("Transit plans"));
+        assert_eq!(found.pages[0].url, "https://example.com/transit");
+        assert_eq!(found.data, Some(json!({ "city": "Example" })));
+        assert_eq!(
+            found.field_sources.as_ref().unwrap()[0]
+                .confidence
+                .as_deref(),
+            Some("high")
+        );
+
+        let read = parse_web(
+            &["https://example.com/transit", "https://example.org/plan"],
+            ParseWeb {
+                full_text: Some(false),
+                subpages: Some(0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(read.pages[0].ok);
+        assert_eq!(read.pages[0].text.as_deref(), Some("A new plan"));
+        assert!(!read.pages[1].ok);
+        assert_eq!(read.pages[1].failure.as_deref(), Some("blocked"));
+
+        let answer = ask_web(
+            "When was the first public library founded?",
+            AskWeb {
+                country: Some("US".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(answer.answer.as_deref(), Some("1895"));
+        assert_eq!(answer.sources[0].title.as_deref(), Some("Library history"));
+        assert_eq!(session.calls().len(), 3);
+    }
+
+    #[test]
+    fn a_web_refusal_reaches_the_caller_without_the_transport_action_prefix() {
+        use crate::codes::Code;
+        use crate::error::Fault;
+
+        let message = "web_invalid_request: limit must be an integer between 1 and 100.";
+        let _session = testing::install(move |_name, _params| {
+            Err(Error::Host(Fault::new(Code::unspecified(), message)))
+        });
+
+        let error = search_web("public transit plans", SearchWeb::default()).unwrap_err();
+
+        assert_eq!(error.message(), message);
     }
 
     #[test]
