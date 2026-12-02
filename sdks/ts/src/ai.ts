@@ -324,6 +324,98 @@ export interface AIFaceSearchOptions {
   similarityThreshold?: number
 }
 
+/** Options for a summary added to each web page. */
+export interface AIWebSummaryOptions {
+  /** A topic to focus the summary on. */
+  focus?: string
+
+  /** A JSON Schema describing the summary. */
+  schema?: JSONSchemaObject
+}
+
+/** Options for finding pages on the web. */
+export interface AISearchWebOptions {
+  limit?: number
+  depth?: 'fast' | 'standard' | 'deep'
+  kind?: 'company' | 'person' | 'news' | 'publication' | 'personal_site' | 'financial_report'
+  sites?: string[]
+  skipSites?: string[]
+  publishedAfter?: string
+  publishedBefore?: string
+  country?: string
+  freshWithinHours?: number
+  fullText?: boolean
+  focus?: string
+  summary?: true | AIWebSummaryOptions
+  schema?: JSONSchemaObject
+}
+
+/** Options for reading pages from their addresses. */
+export interface AIParseWebOptions {
+  fullText?: boolean
+  focus?: string
+  summary?: true | AIWebSummaryOptions
+  subpages?: number
+  freshWithinHours?: number
+}
+
+/** Options for answering a question from the web. */
+export interface AIAskWebOptions {
+  schema?: JSONSchemaObject
+  country?: string
+}
+
+/** A page that was found or read. */
+export interface AIWebPage {
+  url: string
+  title?: string
+  publishedAt?: string
+  author?: string
+  excerpts?: string[]
+  text?: string
+  summary?: string | Record<string, unknown>
+}
+
+/** A page that was read or could not be read. */
+export type AIParsedWebPage = (AIWebPage & { ok: true }) | {
+  url: string
+  ok: false
+  failure: 'not_found' | 'blocked' | 'timeout' | 'unreachable'
+}
+
+/** A page used to answer a structured field. */
+export interface AIWebSource {
+  url: string
+  title?: string
+  publishedAt?: string
+}
+
+/** The pages and confidence reported for one structured field. */
+export interface AIWebFieldSource {
+  field: string
+  sources: AIWebSource[]
+  confidence?: string
+}
+
+/** The pages found, with any structured values requested by a schema. */
+export interface AISearchWebResult {
+  pages: AIWebPage[]
+  data?: Record<string, unknown>
+  fieldSources?: AIWebFieldSource[]
+}
+
+/** The pages read from the requested addresses. */
+export interface AIParseWebResult {
+  pages: AIParsedWebPage[]
+}
+
+/** The answer and the pages it came from. */
+export interface AIAskWebResult {
+  answer?: string
+  data?: Record<string, unknown>
+  sources: AIWebSource[]
+}
+
 /**
  * How one file an AI operation carried reached the model. Page numbers are
  * the original document's, whatever range was cut from it.
@@ -918,6 +1010,81 @@ export async function searchFace(
   const response = await hostExecute('action:ai/face/search', payload, context)
   if (!response.ok) {
     throw new Error(response.error?.message || 'Face search failed.')
+  }
+
+  return response.data
+}
+
+/**
+ * Finds pages on the web that match a query.
+ *
+ * @example
+ * const result = await searchWeb('public transit plans', { limit: 5 }, request.context)
+ * console.log(result.pages[0]?.url)
+ */
+export async function searchWeb(
+  query: string,
+  options: AISearchWebOptions = {},
+  context: Context,
+): Promise<AISearchWebResult> {
+  const payload = {
+    options: Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
+    query,
+  }
+
+  const response = await hostExecute('action:ai/web/search', payload, context)
+  if (!response.ok) {
+    throw new Error(response.error?.message || 'Web search failed.')
+  }
+
+  return response.data
+}
+
+/**
+ * Reads pages from their addresses.
+ *
+ * @example
+ * const result = await parseWeb(['https://example.com'], { fullText: true }, request.context)
+ * console.log(result.pages[0]?.title)
+ */
+export async function parseWeb(
+  urls: string[],
+  options: AIParseWebOptions = {},
+  context: Context,
+): Promise<AIParseWebResult> {
+  const payload = {
+    options: Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
+    urls,
+  }
+
+  const response = await hostExecute('action:ai/web/parse', payload, context)
+  if (!response.ok) {
+    throw new Error(response.error?.message || 'Web page reading failed.')
+  }
+
+  return response.data
+}
+
+/**
+ * Answers a question from the web and returns its sources.
+ *
+ * @example
+ * const result = await askWeb('When was the first public library founded?', {}, request.context)
+ * console.log(result.answer, result.sources[0]?.url)
+ */
+export async function askWeb(
+  question: string,
+  options: AIAskWebOptions = {},
+  context: Context,
+): Promise<AIAskWebResult> {
+  const payload = {
+    options: Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
+    question,
+  }
+
+  const response = await hostExecute('action:ai/web/ask', payload, context)
+  if (!response.ok) {
+    throw new Error(response.error?.message || 'Web answer failed.')
   }
 
   return response.data

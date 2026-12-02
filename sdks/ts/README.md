@@ -89,7 +89,7 @@ simple.Handle(async (request) => {
 The TypeScript SDK is organized into focused modules for different capabilities:
 
 | **Core** | `@simpleplatform/sdk` | Request handling and action execution |
-| **AI** | `@simpleplatform/sdk/ai` | AI operations (extract, summarize, transcribePages) |
+| **AI** | `@simpleplatform/sdk/ai` | AI operations (extract, summarize, transcribePages, searchWeb, parseWeb, askWeb) |
 | **GraphQL** | `@simpleplatform/sdk/graphql` | Database queries and mutations |
 | **HTTP** | `@simpleplatform/sdk/http` | External HTTP requests |
 | **Security** | `@simpleplatform/sdk/security` | Security policy authoring |
@@ -862,6 +862,39 @@ for (const page of data.pages) {
 
   console.log(page.page, page.text)
 }
+```
+
+#### Search the Web
+
+Find pages that match a query:
+
+```typescript
+import { searchWeb } from '@simpleplatform/sdk/ai'
+
+const result = await searchWeb('public transit plans', { limit: 5 }, request.context)
+console.log(result.pages[0]?.url)
+```
+
+#### Read Web Pages
+
+Read pages from their addresses:
+
+```typescript
+import { parseWeb } from '@simpleplatform/sdk/ai'
+
+const result = await parseWeb(['https://example.com'], { fullText: true }, request.context)
+console.log(result.pages[0]?.title)
+```
+
+#### Answer from the Web
+
+Get an answer together with the pages it came from:
+
+```typescript
+import { askWeb } from '@simpleplatform/sdk/ai'
+
+const result = await askWeb('When was the first public library founded?', {}, request.context)
+console.log(result.answer, result.sources[0]?.url)
 ```
 
 Pages are numbered in the original document. Transcriptions are kept per
