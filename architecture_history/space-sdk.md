@@ -1,5 +1,5 @@
-- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^4.1.0` for the canonical GraphQL `RecordWhere` type; 4.0.0 remains the first published release with the compatible bridge. SDK 3.2.0 was never released and published 3.1.0 lacks the bridge. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
-- **Last updated:** 2026-11-29
+- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^4.4.0` for the canonical GraphQL `RecordWhere` type, host bridge, and negotiated host UI capability; 4.0.0 shipped the compatible base bridge, 4.1.0 added the canonical `RecordWhere` type, and 4.2.0–4.3.0 shipped prior to adding `hostUiAvailable`. SDK 3.2.0 was never released and published 3.1.0 lacks the bridge. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
+- **Last updated:** 2026-12-02
 - **Scope:** The browser-safe, framework-neutral SDK surface used by embedded Simple Spaces, its managed React UI entry point, and its future portal-compatible transport boundary.
 - **Out of scope:** Public form schemas/editor registries, host record runtime internals, record-page layout, Space selection, customer-Space migration, and public-portal server implementation.
 
@@ -127,10 +127,10 @@ The optional React UI Kit exports `ListView`, `DataGrid`, and `Board` from
 `@simpleplatform/ui-kit/react`; their source, preset, filter, and callback types
 are also exported from `@simpleplatform/ui-kit/contracts` under unversioned names.
 These components mount the platform's existing private renderer in the Space
-iframe. They use the SDK's authenticated GraphQL bridge; there is no nested
-iframe, separate view protocol, caller-supplied row payload, or direct database
-client. Platform Inbox presets remain in the shared serialized Custom View
-contract, but only platform collection routes render them.
+iframe. They use the SDK's authenticated GraphQL bridge; there is no separate
+view protocol, caller-supplied row payload, or direct database client. Inbox
+presets remain in the shared contract for saved platform Custom Views, but the
+Space preset picker skips them and no Inbox component is exported.
 
 Type names omit a version suffix. The saved `views` preset-set envelope and tile layouts use `version: 1`. Preset and controlled filters require native `RecordWhere` object syntax and have no filter-specific version. The UI Kit checks shape; the platform validates fields and operators. General read-path shorthand normalization is not part of the saved preset contract.
 
@@ -201,11 +201,11 @@ Managed List, DataGrid, and Board accept `toolbarActions`, `rowActions`,
 while callbacks remain app code and receive identity-only references for selected
 loaded records. Changing `refreshKey` invalidates this collection's record/count/
 summary cache without remounting the view or discarding sort/filter state.
-Platform Inbox shares search, empty/error/retry behavior but remains platform-only.
+Platform Inbox uses the validated Inbox preset. Field detail is read-only. Full-record selection renders the authenticated RecordPage inside the platform Inbox's right-hand pane and uses the existing embedded-record protocol and draft guard.
 
 `simple.ui.createRecord.open({ appId, tableName, defaults? })` opens the standard
-platform form and resolves to the saved record reference or `null` on cancellation
-(`simple.ui.newRecord.open` is retained as an alias for backwards compatibility).
+platform form and resolves to the saved record reference or `null` on cancellation.
+This is the only public API spelling for opening the standard creation dialog.
 `simple.ui.panel.open({ kind: 'record', appId, tableName, recordId })` opens a
 standard record (including its configured Record Space), while
 `simple.ui.panel.open({ kind: 'space', spaceId })` opens an app-owned Space for
@@ -216,6 +216,14 @@ or Escape. These APIs require negotiated host UI transport and return `unavailab
 when invoked without it. The host owns the visible source label, modal/panel
 chrome, permission checks, mobile drawer, and session cleanup; arbitrary HTML,
 remote URLs, or parent DOM access are not accepted by this contract.
+
+Managed Space views reuse the host creation dialog through the private
+managed-view bridge. List, DataGrid, and Board show New by default and refresh
+after a record is saved. `showNewRecord` and `showHeader` control those actions
+and headers on every component. Hiding the view header also hides its toolbar
+controls; DataGrid column headings remain. Space headers and
+pagination use edge-to-edge horizontal padding. This adds no duplicate form
+API; record creation remains platform-owned.
 
 The October 27 checkout exposed a base cross-repository mismatch: UI Fixture and
 the platform used `standard`/`media`/`message`, `subtitleFieldNames`, avatar visuals,
@@ -613,7 +621,7 @@ simple-sdks/
 11. **Public portal transport — not started.** Add a server-issued portal session adapter that exposes the same contracts under portal-specific capability grants.
 12. **Record-Space tabs — complete in the SDK workspace.** Implemented `simple.ui.tabs.set({ tabs, onChange })` and `simple.ui.tabs.select(tabId)` with `protocols.tabs: [1]`, bounded acknowledgement, input/response validation, canonical event routing via `SPACE_UI_TABS_SELECTION_CHANGED`, and registrationRequestId correlation for superseded registrations. SDK contract and MessageChannel tests pass; the host implementation and integrated fixture are maintained in their respective repositories.
 13. **Managed RecordActivity — implemented locally, pre-release.** Exposed `<RecordActivity record={record} />` from `@simpleplatform/ui-kit/react`; it mounts the private `<simple-record-activity>` element, uses the existing host GraphQL/decrypt bridges without adding protocol operations, and is integrated into the local fixture. Chrome validation of Activity reads/note posting, tab-scoped mounting, and standard platform form/Activity behavior is recorded below.
-14. **Managed record views — implemented in the coordinated worktrees; publication remains gated.** Typed database-backed List, DataGrid, and Board with built-in filters are available through the React UI Kit entry point. Standalone ConditionBuilder/ConditionSummary remain private; Inbox is platform-only. The host validates table ownership and preset fields, and Board persistence uses the explicit app callback and managed record sessions. Current contract, validation evidence, and release gates are maintained in simple/architecture_history/space-views.md.
+14. **Managed record views — implemented in the coordinated worktrees; publication remains gated.** Typed database-backed List, DataGrid, and Board with built-in filters are available through the React UI Kit entry point. Platform Inbox remains available through platform Custom Views; Inbox is not a Space component. Standalone ConditionBuilder/ConditionSummary remain private. The host validates table ownership and preset fields, and Board persistence uses the explicit app callback and managed record sessions. Current contract, validation evidence, and release gates are maintained in simple/architecture_history/space-views.md.
 
 15. **Signed-in viewer identity — SDK side implemented locally.** Expose the host-supplied optional `user` and `tenant` on both `SpaceContext` kinds, in the shapes an action's context uses, through the existing initialization validation path. Cover record and standalone identity, older-host absence, and malformed values.
 
@@ -679,7 +687,7 @@ secret decryption, and parent-frame navigation.
 - Build and test the internal `record-protocol` fixture against the current local SDK package.
 - Deploy the fixture to the internal local tenant and verify the platform header/body boundary, `simple.data.query()` success, staged record update, default-view recovery, and browser console/network health.
 - Verify managed `RecordActivity` in the deployed fixture, including feed reads, note posting, Activity-tab unmounting, and the default platform form/Activity path.
-- For managed views, run UI Kit contract/adapter tests, Space app tests/build, platform route/data/table/filter tests, and CLI scaffold tests. In the browser verify the table source resolves, Space List/Table/Board presets load, platform Inbox presets render on platform routes, filter state is preserved correctly, narrow DataGrid avoids horizontal page overflow, and an opted-in Board move survives reload.
+- For managed views, run UI Kit contract/adapter tests, Space app tests/build, platform route/data/table/filter tests, and CLI scaffold tests. In the browser verify the table source resolves, Space List/Table/Board presets load while Inbox presets are skipped, platform Inbox presets render on platform routes, filter state is preserved correctly, narrow DataGrid avoids horizontal page overflow, and an opted-in Board move survives reload.
 - Keep GraphQL mutation browser checks out of the fixture when a contract test proves serialization; browser validation should not create fixture data unnecessarily.
 - Migrate production Spaces only after a written capability-by-capability migration plan and rollback path.
 
@@ -1117,3 +1125,33 @@ The October 14 browser correction hosted the Space page in a clipped platform su
 - **Reason:** A Space needs to send people to pages outside the platform, such as documentation or a partner's site, and a sandboxed frame cannot open them reliably by itself. The platform host now opens such an address for `'new-tab'` only, with `noopener,noreferrer`, and keeps `'same-tab'` on its own origin. Extending the one navigation call keeps a single capability for "open a page" instead of a second function for the same job. Adding a second options type, rather than turning `NavigationOpenOptions` into a union, keeps code that reads its `path` as a string compiling. The SDK refuses early so a Space learns of a bad address from a structured error rather than from a request the host silently drops; the host still checks every address itself, and opens one only when the Space lists its origin under `permissions.links`, empty by default like the Space's other permissions.
 - **Boundary:** No protocol negotiation is added. A platform that opens only its own pages does not open an outside address and, as for a path, sends no reply. A connection whose host origin is not HTTPS, or that has no navigation bridge, still answers `unavailable` for both forms; the `url`'s own HTTPS and credential checks run after those two, as the path's host check does.
 - **Supersedes:** the 2026-10-07 boundary "The SDK accepts only a single-slash host-relative path", which now holds for `path` alone.
+
+### 2026-12-01 — Reuse host record creation in managed Space views
+
+- **Decision:** The initial implementation wired the existing negotiated host record-creation capability into managed List and Board views, kept DataGrid New hidden by default, and omitted a public `showNewRecord` prop. After save, it invalidated the private view's record and count caches; cancellation left them intact. The later decision below supersedes the DataGrid default and adds view visibility controls.
+- **Reason:** Space views should use the platform's authorized, behavior-aware form and remain consistent with existing List/Board controls. The private UI Runtime has its own QueryClient, so it refreshes that cache when the host dialog returns a created record.
+- **Secret fields:** Preserve complete table field metadata for the standard creation form, while continuing to reject secret fields in filters, presets, sorting, and DataGrid columns.
+- **Public creation API:** Expose `simple.ui.createRecord.open()` for the standard host form. The reviewed first-party consumers in `simple-apps` and `client-bnv` either use this capability already or have no caller to migrate.
+
+### 2026-12-01 — Expose Inbox and view controls in Spaces
+
+- **Decision:** Re-export `InboxView` for Space apps, supporting read-only field detail and full-record detail inside the right-hand Inbox pane. Add `showNewRecord` and `showHeader` to every Space view. Show New by default in DataGrid as well as List, Board, and Inbox. Flush horizontal padding on Space view headers and pagination.
+- **Reason:** A Space should compose the same Inbox preset users already configure for platform collection routes. Reuse the authenticated embedded RecordPage, including configured Record Spaces and its leave guard, without adding a separate record session. Explicit view props let Space authors compose chrome without duplicating renderers or creation forms.
+- **Boundary:** `showHeader={false}` hides the view toolbar/header; DataGrid column headings stay visible. There is no toast requirement. Secret values remain excluded from view reads and presentation; complete field metadata is supplied only to the platform creation form.
+- **Supersedes:** the 2026-10-21 Space Inbox exclusion and the initial 2026-12-01 DataGrid-hidden default.
+
+### 2026-12-01 — Keep full-record Inbox detail in the Inbox pane
+
+- **Decision:** Full-record Space Inbox selection renders the authenticated RecordPage in the selected-record pane through the existing embedded-record protocol. Use the existing selection, paging, filter, and navigation leave guards. Do not open a separate host side panel.
+- **Reason:** Inbox is a master-detail workflow. Opening a host panel takes the record out of the Inbox layout and breaks that workflow.
+
+### 2026-12-01 — Keep Inbox platform-only and open Space records through host navigation
+
+- **Decision:** Space UI Kit supports ListView, DataGrid, and Board only. Keep Inbox preset validation for saved platform Custom Views and skip Inbox in Space preset selection. Space item clicks open a host panel on desktop and navigate to the standard record page on narrow screens; explicit `onItemOpen` overrides that behavior.
+- **Reason:** Platform Inbox already owns its selected-record pane, embedded RecordPage, and unsaved-change guard. Recreating that lifecycle inside a Space is outside the Space collection contract.
+- **Boundary:** Show New by default in all three Space views, with `showNewRecord` and `showHeader` controls. Space headers, pagination, and wide List grids have no outer horizontal padding. No toast is added. This supersedes the same-day Space Inbox and embedded-detail decisions above.
+
+### 2026-12-02 — Keep the SDK change in its normal minor release lane
+
+- **Decision:** Remove the old create-record alias in the normal SDK minor lane; release the UI Kit with a feature commit. A `feat(sdk-ui)` release commit bumps both packages when it changes both package paths. Raise the UI Kit SDK floor to `^4.4.0` (since `4.2.0`–`4.3.0` shipped earlier) because it reads negotiated host UI (`hostUiAvailable`) and `navigationAvailable` from the private managed UI bridge before showing New or attaching default record-open handlers.
+- **Reason:** The reviewed `simple-apps` and `client-bnv` consumers have no remaining old API calls. No external callers are in scope, so this removal does not need a major SDK release.

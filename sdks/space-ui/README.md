@@ -23,13 +23,15 @@ pnpm add @simpleplatform/ui-kit @simpleplatform/sdk
 
 Managed views require the SDK's private managed-view bridge and GraphQL
 `RecordWhere` type. The peer and scaffold requirement is
-`@simpleplatform/sdk@^4.1.0`; 4.0.0 is the first published release with the
-bridge. SDK 3.2.0 was never released; SDK 3.1.0 lacks the bridge. Publish the
-compatible SDK before the UI Kit; the UI Kit release check verifies the
-published SDK artifact's bridge. For local review, use matching
-SDK/UI Kit feature builds. React bridges support React 18.3 or 19. The `0.0.0`
-peer exception supports linked workspace builds and does not prove registry
-compatibility.
+`@simpleplatform/sdk@^4.4.0` (or `^5.0.0`); 4.0.0 shipped the compatible base
+bridge, 4.1.0 added `RecordWhere`, and 4.4.0 adds the negotiated host UI
+capability managed views use to show New and default record-open controls only
+when available. SDK 3.2.0 was never released, SDK 3.1.0 lacks the bridge, and
+4.2.0–4.3.0 shipped prior to adding `hostUiAvailable`. Publish the compatible SDK before the UI Kit;
+the release check verifies the bridge and negotiated capability. For local review,
+use matching SDK/UI Kit feature builds. React bridges support React 18.3 or 19.
+The `0.0.0` peer exception supports linked workspace builds and does not prove
+registry compatibility.
 
 Releases are tagged `v<version>-kit`. The package is below 1.0: a breaking
 change raises the minor, and the default range `^0.1.0` never moves onto `0.2`
@@ -356,9 +358,18 @@ The package exports `ListView`, `DataGrid`, and `Board` from
 continuous rows in a narrow container. The layout follows the component's
 container width, including when it sits in a narrow Space on a wide screen.
 
-Inbox remains a platform Custom View preset and renderer. Spaces do not expose
-an `InboxView`; they can use List, DataGrid, and Board while platform routes
-continue to use Inbox.
+Inbox remains a platform collection view. The shared contracts continue to
+validate Inbox presets for saved platform Custom Views, but Spaces must skip
+them and cannot mount an Inbox component.
+
+List, DataGrid, and Board open a record in the host panel on desktop (when host
+UI is negotiated) and navigate to its standard record page on narrow screens. An
+explicit `onItemOpen` callback replaces that behavior. All three views show the
+host-owned **New** action by default when host UI is available and refresh their
+record/count data after a successful save; cancellation does not refresh. Set
+`showNewRecord={false}` to hide New, or `showHeader={false}` to hide the view
+toolbar/header. DataGrid column headings remain visible when its toolbar is
+hidden.
 
 List, DataGrid, and Board provide their platform-owned filter controls.
 Standalone `ConditionBuilder` and `ConditionSummary` components are not public
@@ -439,7 +450,7 @@ callback type in this example. The source is `{ kind: 'table', appId, tableId }`
 `tableId` is the platform table metadata record ID, not the logical SCL table
 name. The platform resolves it and verifies app ownership before using its
 existing record hooks. Presets are versioned and discriminated as `list`, `table`,
-`board`, or `inbox`; Inbox is platform-only. Fields use logical SCL names. `onItemOpen` receives only
+`board`, or `inbox`. Fields use logical SCL names. `onItemOpen` receives only
 `{ kind: 'record', appId, tableName, recordId }`. Navigation and record actions
 stay with the Space. Controlled views pass both `filter` and
 `onFilterChange`; otherwise the preset's filter initializes view state.
@@ -460,11 +471,11 @@ selected column becomes the labeled title and every other selected column is
 shown as a labeled value. A configured tile emphasizes its bound fields and
 appends the remaining visible columns once. Filter changes preserve user sort;
 changed sort defaults apply intentionally. `onItemOpen` handles record and reference
-opens; omitting it makes navigation unavailable. Route-only New/custom actions
-are supplied by the platform route host.
+opens when supplied; otherwise the view uses the default host panel/page
+behavior described above. Platform Custom View actions remain route-owned.
 
 Configured email tiles also retain the remaining selected DataGrid columns as
-labeled values. Ordinary List/Inbox email tiles keep their sender/date,
+labeled values. List and platform Inbox email tiles keep their sender/date,
 subject, and preview layout.
 
 Simple and advanced filters reject numeric input that JavaScript cannot
@@ -521,9 +532,10 @@ was removed, the platform uses `defaultPresetId`. A Space receives an explicit
 `preset` prop and owns preset selection state.
 
 Space tiles use the same `RecordTileLayout` in List/Table/Board `config.tile`.
-The platform Inbox uses `config.listTile`. Its `detail` defaults to `fields`,
-which requires `detailFieldNames`; `detail: 'record'` renders the platform
-RecordPage and does not accept `detailFieldNames`. The three tile presentations
+Platform Inbox uses `config.listTile`. Its `detail` defaults to `fields`, which
+requires `detailFieldNames`; `detail: 'record'` renders the standard RecordPage
+in the selected-record pane on platform routes. Record mode does not accept
+`detailFieldNames`. The three tile presentations
 are `standard`, `media`, and `message`. Use `standard` for ordinary records,
 people, settings, and enterprise items; `media` reserves an image area;
 `message` arranges sender, received time, subject, and preview. Message tiles use
@@ -537,8 +549,9 @@ references request only the target ID/display field and fall back to the ID
 when unavailable. Arbitrary HTML/CSS, image URLs, row arrays and render callbacks
 are not supported.
 
-`InboxPreset` describes platform Custom View configuration only. The
-Space UI Kit does not export an Inbox renderer.
+`InboxPreset` describes platform Custom View configuration and remains in the
+shared contract so saved Inbox presets can be validated; it does not describe a
+Space component.
 
 The Space collection components do not expose an imperative ref. Space code
 owns source, preset, and navigation state; managed List, DataGrid, and Board do
@@ -547,9 +560,10 @@ not host an editable record-detail session.
 Public components take an explicit preset. To reuse a saved Custom View, load
 its active List-type record with the existing SDK query, verify target table,
 call `validateViewPresetSet(customization.views)`, and choose a List, Table, or
-Board preset. Skip platform-only Inbox presets. Initialize controlled filters from `selected.filter` when
-desired; controlled `filter={undefined}` deliberately means unfiltered. The
-fixture uses this approach rather than separate hardcoded presets.
+Board preset for a Space. Skip Inbox presets, which remain platform-only.
+Initialize controlled filters from `selected.filter` when desired; controlled
+`filter={undefined}` deliberately means unfiltered. The fixture uses this
+approach rather than separate hardcoded presets.
 
 Contract bounds are 20 presets, 80-character IDs, 120-character titles, 200-character
 unpadded field names, 40 fields per column/detail/badge array, 5 sort fields,

@@ -106,12 +106,13 @@ test('publishes only the supported prop-driven UI Kit bridges', async () => {
   assert.equal('useSimpleClient' in react, false)
 
   const reactTypes = await readFile(new URL('../dist/react/index.d.ts', import.meta.url), 'utf8')
-  assert.doesNotMatch(reactTypes, /\bInboxView\b|\bRecordViewHandleV1\b|\bConditionBuilderPropsV1\b|\bConditionSummaryPropsV1\b/)
+  assert.doesNotMatch(reactTypes, /\bInboxView\b/)
+  assert.doesNotMatch(reactTypes, /\bRecordViewHandleV1\b|\bConditionBuilderPropsV1\b|\bConditionSummaryPropsV1\b/)
 })
 
 test('requires the SDK release that provides the managed UI bridge', async () => {
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.equal(packageJson.peerDependencies['@simpleplatform/sdk'], '^4.1.0 || 0.0.0')
+  assert.equal(packageJson.peerDependencies['@simpleplatform/sdk'], '^4.4.0 || ^5.0.0 || 0.0.0')
 })
 
 test('release check refuses an SDK client without the managed UI bridge', async () => {
@@ -121,6 +122,26 @@ test('release check refuses an SDK client without the managed UI bridge', async 
     await writeFile(join(destination, 'package.json'), JSON.stringify({ name: '@simpleplatform/sdk', type: 'module', version: '3.1.0' }))
     await writeFile(join(destination, 'dist/space/core.js'), 'export function createSimpleClient() { return {} }')
     assert.throws(() => execFileSync(process.execPath, [sdkReleaseCheck, destination], { encoding: 'utf8', stdio: 'pipe' }), /3\.1\.0 lacks the managed UI bridge/)
+  }
+  finally {
+    await rm(destination, { force: true, recursive: true })
+  }
+})
+
+test('release check refuses an SDK bridge without negotiated host UI capability', async () => {
+  const destination = await mkdtemp(join(tmpdir(), 'simple-sdk-no-host-ui-'))
+  try {
+    await mkdir(join(destination, 'dist/space'), { recursive: true })
+    await writeFile(join(destination, 'package.json'), JSON.stringify({ name: '@simpleplatform/sdk', type: 'module', version: '4.1.0' }))
+    await writeFile(join(destination, 'dist/space/core.js'), `
+      const symbol = Symbol.for('@simpleplatform/sdk/space/managed-ui/v1')
+      export function createSimpleClient() {
+        const client = {}
+        Object.defineProperty(client, symbol, { value: { graphql: async () => undefined } })
+        return client
+      }
+    `)
+    assert.throws(() => execFileSync(process.execPath, [sdkReleaseCheck, destination], { encoding: 'utf8', stdio: 'pipe' }), /4\.1\.0 lacks negotiated host UI capability/)
   }
   finally {
     await rm(destination, { force: true, recursive: true })
@@ -146,7 +167,7 @@ test('packs and imports every supported public entry point without private sourc
     const packedPackage = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/package.json'], { encoding: 'utf8' }))
 
     assert.equal(packedPackage.name, '@simpleplatform/ui-kit')
-    assert.equal(packedPackage.peerDependencies['@simpleplatform/sdk'], '^4.1.0 || 0.0.0')
+    assert.equal(packedPackage.peerDependencies['@simpleplatform/sdk'], '^4.4.0 || ^5.0.0 || 0.0.0')
     assert.ok(packedPackage.sideEffects.includes('./theme.css'))
     assert.equal(packedPackage.dependencies['@fontsource-variable/geist'], '5.2.9')
     assert.equal(packedPackage.dependencies['@fontsource-variable/geist-mono'], '5.2.8')

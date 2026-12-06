@@ -2221,6 +2221,15 @@ test('negotiates host UI for standalone Spaces without requiring a route record'
   assert.deepEqual(request.payload, { kind: 'space', spaceId: 'SPC000003' })
   port.emit({ response: { ok: true, protocol: 1, requestId: request.requestId, result: { closed: true, id: 'panel-1' } }, type: 'SPACE_PROTOCOL_RESPONSE' })
   assert.deepEqual(await opened, { closed: true, id: 'panel-1' })
+
+  const createdPromise = simple.ui.createRecord.open({ appId: 'acme.crm', tableName: 'ticket' })
+  assert.equal(port.sent.length, 2)
+  const createRequest = port.sent[1].request
+  assert.equal(createRequest.operation, 'ui.createRecord.open')
+  assert.deepEqual(createRequest.payload, { appId: 'acme.crm', tableName: 'ticket' })
+  const createdRecord = { appId: 'acme.crm', kind: 'record', recordId: 'REC000001', tableName: 'ticket' }
+  port.emit({ response: { ok: true, protocol: 1, requestId: createRequest.requestId, result: createdRecord }, type: 'SPACE_PROTOCOL_RESPONSE' })
+  assert.deepEqual(await createdPromise, createdRecord)
 })
 
 test('keeps host UI unavailable when the host did not negotiate it', async () => {

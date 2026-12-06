@@ -9,7 +9,7 @@ import type {
   RecordWhere,
   ViewItemReferenceV1,
 } from '../contracts/views.js'
-
+import type { ManagedUiBridge } from './record-bridge.js'
 import { useEffect, useRef, useState } from 'react'
 import {
   RecordViewContractError,
@@ -36,8 +36,11 @@ interface RuntimeRecordViewElement extends HTMLElement {
   kind?: ViewComponentKind
   onFilterChange?: (filter: RecordWhere | undefined) => void
   onMoveRequest?: (request: BoardMoveRequestV1) => Promise<void>
+  onNewRecord?: SimpleClient['ui']['createRecord']['open']
   onItemOpen?: (reference: ViewItemReferenceV1) => void
   preset?: RecordViewPresetV1
+  showHeader?: boolean
+  showNewRecord?: boolean
   source?: RecordSourceV1
   viewKind?: ViewComponentKind
 }
@@ -50,7 +53,10 @@ interface RuntimeRecordViewProperties {
   onFilterChange?: (filter: RecordWhere | undefined) => void
   onItemOpen?: (reference: ViewItemReferenceV1) => void
   onMoveRequest?: (request: BoardMoveRequestV1) => Promise<void>
+  onNewRecord?: SimpleClient['ui']['createRecord']['open']
   preset?: RecordViewPresetV1
+  showHeader?: boolean
+  showNewRecord?: boolean
   source: RecordSourceV1
   viewKind: ViewComponentKind
 }
@@ -70,12 +76,18 @@ interface GenericRecordViewProps {
   onMoveRequest?: (request: BoardMoveRequestV1) => Promise<void>
   onItemOpen?: (reference: ViewItemReferenceV1) => void
   preset?: RecordViewPresetV1
+  showHeader?: boolean
+  showNewRecord?: boolean
   source: RecordSourceV1
   viewKind: ViewComponentKind
 }
 
 function validateRecordViewProps(props: GenericRecordViewProps): void {
   validateRecordSourceV1(props.source)
+  if (props.showHeader !== undefined && typeof props.showHeader !== 'boolean')
+    throw new RecordViewContractError('showHeader must be a boolean.')
+  if (props.showNewRecord !== undefined && typeof props.showNewRecord !== 'boolean')
+    throw new RecordViewContractError('showNewRecord must be a boolean.')
   switch (props.viewKind) {
     case 'list':
       validateListPresetV1(props.preset)
@@ -99,17 +111,24 @@ function validateRecordViewProps(props: GenericRecordViewProps): void {
 function applyRecordViewProperties(
   element: RuntimeRecordViewElement,
   props: GenericRecordViewProps,
-  graphql: NonNullable<RuntimeRecordViewElement['graphql']>,
+  bridge: ManagedUiBridge,
+  isNarrowViewport: boolean,
 ): void {
+  const defaultItemOpen = canOpenRecordInHost(bridge, isNarrowViewport)
+    ? (reference: ViewItemReferenceV1) => openRecordInHost(props.client, reference, bridge)
+    : undefined
   const properties: RuntimeRecordViewProperties = {
     filter: props.filter,
     filterControlled: typeof props.onFilterChange === 'function',
-    graphql,
+    graphql: bridge.graphql,
     kind: props.viewKind,
     onFilterChange: props.onFilterChange,
-    onItemOpen: props.onItemOpen,
+    onItemOpen: props.onItemOpen ?? defaultItemOpen,
     onMoveRequest: props.onMoveRequest,
+    onNewRecord: bridge.hostUiAvailable ? props.client.ui.createRecord.open : undefined,
     preset: props.preset,
+    showHeader: props.showHeader,
+    showNewRecord: props.showNewRecord,
     source: props.source,
     viewKind: props.viewKind,
   }
@@ -120,14 +139,75 @@ function applyRecordViewProperties(
   Object.assign(element, properties)
 }
 
+function canOpenRecordInHost(bridge: ManagedUiBridge, isNarrowViewport: boolean): boolean {
+  return isNarrowViewport
+    ? Boolean(bridge.navigationAvailable) || bridge.hostUiAvailable
+    : bridge.hostUiAvailable
+}
+
+function isNarrowScreen(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 767px)').matches)
+}
+
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(isNarrowScreen)
+  useEffect(() => {
+    const mediaQuery = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 767px)') : undefined
+    if (!mediaQuery)
+      return
+    setNarrow(Boolean(mediaQuery.matches))
+    if (typeof mediaQuery.addEventListener !== 'function')
+      return
+    const handleChange = (event: MediaQueryListEvent) => setNarrow(event.matches)
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
+  return narrow
+}
+
+function notifyHostOpenFailure(client: SimpleClient, error: unknown): void {
+  console.error('The managed record view could not open this record.', error)
+  const description = error instanceof Error && error.message
+    ? error.message
+    : 'The managed record view could not open this record.'
+  try {
+    client.ui.toast.show({
+      description,
+      title: 'Unable to open record',
+      variant: 'destructive',
+    })
+  }
+  catch {
+    // Hosts without toast negotiation cannot show a host toast.
+  }
+}
+
+function openRecordInHost(client: SimpleClient, reference: ViewItemReferenceV1, bridge: ManagedUiBridge): void {
+  try {
+    if (isNarrowScreen() && bridge.navigationAvailable) {
+      client.navigation.open({ path: `/om/${reference.appId}/${reference.tableName}/${reference.recordId}` })
+      return
+    }
+    void client.ui.panel.open({ ...reference }).catch((error: unknown) => {
+      notifyHostOpenFailure(client, error)
+    })
+  }
+  catch (error) {
+    notifyHostOpenFailure(client, error)
+  }
+}
+
 function RecordViewAdapter(props: GenericRecordViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const isNarrowViewport = useNarrowViewport()
   const bridge = getManagedUiBridge(props.client)
 
   const propsRef = useRef(props)
   propsRef.current = props
+  const isNarrowRef = useRef(isNarrowViewport)
+  isNarrowRef.current = isNarrowViewport
   const propsValidationError = useRef<string>()
 
   // Synchronize dynamic prop updates onto the mounted element without remounting
@@ -157,16 +237,21 @@ function RecordViewAdapter(props: GenericRecordViewProps) {
 
     const element = containerRef.current?.querySelector('simple-record-view') as RuntimeRecordViewElement | null
     if (element && bridge?.graphql) {
-      applyRecordViewProperties(element, props, bridge.graphql)
+      applyRecordViewProperties(element, props, bridge, isNarrowViewport)
     }
   }, [
+    bridge,
+    isNarrowViewport,
     props.source,
     props.preset,
     props.filter,
     props.onFilterChange,
     props.onItemOpen,
     props.onMoveRequest,
+    props.client,
     props.viewKind,
+    props.showHeader,
+    props.showNewRecord,
   ])
 
   useEffect(() => {
@@ -215,7 +300,7 @@ function RecordViewAdapter(props: GenericRecordViewProps) {
         element.style.display = 'block'
         element.style.width = '100%'
         element.style.height = '100%'
-        applyRecordViewProperties(element, currentProps, bridge.graphql)
+        applyRecordViewProperties(element, currentProps, bridge, isNarrowRef.current)
 
         const ready = waitForElementMount({
           element,
