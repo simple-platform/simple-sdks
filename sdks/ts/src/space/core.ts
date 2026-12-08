@@ -1,7 +1,7 @@
 import type { Tenant, User } from '../types.js'
 import type { SimpleActionsClient } from './actions.js'
 import type { SimpleDocumentsClient } from './documents.js'
-import type { SimpleCreateRecordClient, SimpleNewRecordClient, SimplePanelClient } from './host-ui.js'
+import type { SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
 import type { SimpleNavigationClient, SpaceNavigationTransport } from './navigation.js'
 import type { SpaceTransport } from './protocol.js'
 import type {
@@ -161,7 +161,6 @@ export interface SimpleClient {
   tasks: SimpleTasksClient
   ui: {
     createRecord: SimpleCreateRecordClient
-    newRecord: SimpleNewRecordClient
     panel: SimplePanelClient
     header: SimpleHeaderClient
     tabs: SimpleTabsClient
@@ -290,6 +289,8 @@ export function createSimpleClient({
 
   const uiBridge = Object.freeze({
     graphql: (document: string, variables?: GraphQLVariables) => executeData(dataTransport, document, variables),
+    hostUiAvailable: Boolean(hostUiTransport),
+    navigationAvailable: Boolean(navigationTransport && isHttpsOrigin(hostOrigin)),
     runtime: runtime ? Object.freeze({ url: runtime.url, version: runtime.version }) : undefined,
   })
 
@@ -351,6 +352,17 @@ function executeData<TResult>(
   }
 
   return dataTransport.execute<TResult>(document, variables)
+}
+
+function isHttpsOrigin(value: string | undefined): boolean {
+  if (!value)
+    return false
+  try {
+    return new URL(value).protocol === 'https:'
+  }
+  catch {
+    return false
+  }
 }
 
 function createRequestId(): string {

@@ -71,9 +71,12 @@ function createConnectedContainer() {
   return container
 }
 
-function createMockClient({ graphql = async () => ({}), runtime } = {}) {
+function createMockClient({ graphql = async () => ({}), hostOrigin, hostUiTransport, navigationTransport, runtime } = {}) {
   return createSimpleClient({
     dataTransport: { execute: graphql },
+    hostOrigin,
+    hostUiTransport,
+    navigationTransport,
     runtime,
   })
 }
@@ -554,7 +557,15 @@ test('validates ControlledFilterProps ownership and preserves native filter data
 
 test('ListView mounts <simple-record-view> adapter without RecordHandle', async () => {
   mountBehavior = 'ready'
-  const client = createMockClient()
+  const requests = []
+  const client = createMockClient({
+    hostUiTransport: {
+      request: async (request) => {
+        requests.push(request)
+        return { ok: true, protocol: 1, requestId: request.requestId, result: { closed: true, id: 'panel-1' } }
+      },
+    },
+  })
   const container = createConnectedContainer()
   const root = createRoot(container)
   let openedRecord = null
@@ -583,9 +594,92 @@ test('ListView mounts <simple-record-view> adapter without RecordHandle', async 
 
   element.onItemOpen?.({ appId: 'acme.crm', kind: 'record', recordId: 'rec-1', tableName: 'ticket' })
   assert.deepEqual(openedRecord, { appId: 'acme.crm', kind: 'record', recordId: 'rec-1', tableName: 'ticket' })
+  assert.equal(requests.length, 0, 'an explicit onItemOpen callback replaces the default host open')
 
   await act(async () => root.unmount())
   container.remove()
+})
+
+test('opens records in the host panel by default on desktop', async () => {
+  mountBehavior = 'ready'
+  const requests = []
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = undefined
+  const client = createMockClient({
+    hostUiTransport: {
+      request: async (request) => {
+        requests.push(request)
+        return { ok: true, protocol: 1, requestId: request.requestId, result: { closed: true, id: 'panel-1' } }
+      },
+    },
+  })
+  const container = createConnectedContainer()
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(react.ListView, { client, preset: sampleListPreset, source: sampleSource }))
+    })
+
+    container.querySelector('simple-record-view').onItemOpen({
+      appId: 'acme.crm',
+      kind: 'record',
+      recordId: 'rec-1',
+      tableName: 'ticket',
+    })
+
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].operation, 'ui.panel.open')
+    assert.deepEqual(requests[0].payload, {
+      appId: 'acme.crm',
+      kind: 'record',
+      recordId: 'rec-1',
+      tableName: 'ticket',
+    })
+  }
+  finally {
+    window.matchMedia = originalMatchMedia
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+test('opens records as a same-tab platform page by default on narrow screens', async () => {
+  mountBehavior = 'ready'
+  const originalMatchMedia = window.matchMedia
+  const navigations = []
+  window.matchMedia = () => ({ matches: true })
+  const client = createMockClient({
+    hostOrigin: 'https://acme.simple.lcl',
+    navigationTransport: {
+      navigate: (url, target) => navigations.push({ target, url }),
+    },
+  })
+  const container = createConnectedContainer()
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(react.DataGrid, { client, preset: sampleTablePreset, source: sampleSource }))
+    })
+
+    container.querySelector('simple-record-view').onItemOpen({
+      appId: 'acme.crm',
+      kind: 'record',
+      recordId: 'rec-1',
+      tableName: 'ticket',
+    })
+
+    assert.deepEqual(navigations, [{
+      target: 'same-tab',
+      url: 'https://acme.simple.lcl/om/acme.crm/ticket/rec-1',
+    }])
+  }
+  finally {
+    window.matchMedia = originalMatchMedia
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })
 
 test('batches updated view props into one runtime element update', async () => {
@@ -638,6 +732,26 @@ test('rejects non-function onItemOpen callbacks before mounting', async () => {
 
   await act(async () => root.unmount())
   container.remove()
+})
+
+test('validates the New and header visibility props before mounting', async () => {
+  for (const [property, value] of [['showHeader', 'false'], ['showNewRecord', 1]]) {
+    const container = createConnectedContainer()
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(createElement(react.ListView, {
+        client: createMockClient(),
+        preset: sampleListPreset,
+        [property]: value,
+        source: sampleSource,
+      }))
+    })
+
+    assert.match(container.querySelector('[role="alert"]')?.textContent ?? '', new RegExp(`${property} must be a boolean`, 'i'))
+    assert.equal(container.querySelector('simple-record-view'), null)
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })
 
 test('DataGrid mounts <simple-record-view> with table preset', async () => {
@@ -897,4 +1011,100 @@ test('shows clear mount failure when element emits error and supports retry', as
 
   await act(async () => root.unmount())
   container.remove()
+})
+
+test('uses the public record-creation capability in managed views', async () => {
+  mountBehavior = 'ready'
+  const requests = []
+  const created = { appId: 'acme.crm', kind: 'record', recordId: 'REC000009', tableName: 'ticket' }
+  const connectedClient = createMockClient({
+    hostUiTransport: {
+      request: async (request) => {
+        requests.push(request)
+        return { ok: true, protocol: 1, requestId: request.requestId, result: created }
+      },
+    },
+  })
+  const container = createConnectedContainer()
+  const root = createRoot(container)
+
+  await act(async () => {
+    root.render(createElement(react.ListView, {
+      client: connectedClient,
+      preset: sampleListPreset,
+      source: sampleSource,
+    }))
+  })
+
+  const connectedElement = container.querySelector('simple-record-view')
+  assert.equal(typeof connectedElement.onNewRecord, 'function')
+  assert.deepEqual(await connectedElement.onNewRecord({ appId: 'acme.crm', tableName: 'ticket' }), created)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].operation, 'ui.createRecord.open')
+  assert.deepEqual(requests[0].payload, { appId: 'acme.crm', tableName: 'ticket' })
+
+  await act(async () => root.unmount())
+
+  const standaloneClient = createMockClient()
+  const standaloneRoot = createRoot(container)
+  await act(async () => {
+    standaloneRoot.render(createElement(react.DataGrid, {
+      client: standaloneClient,
+      preset: sampleTablePreset,
+      source: sampleSource,
+    }))
+  })
+
+  const standaloneElement = container.querySelector('simple-record-view')
+  assert.equal(standaloneElement.onNewRecord, undefined)
+  assert.equal(standaloneElement.onItemOpen, undefined, 'Desktop hosts without host UI support must not expose broken record-open links')
+
+  await act(async () => standaloneRoot.unmount())
+  container.remove()
+})
+
+test('shows a destructive host toast if opening a record panel fails', async () => {
+  mountBehavior = 'ready'
+  const toasts = []
+  const originalConsoleError = console.error
+  const originalMatchMedia = window.matchMedia
+  console.error = () => {}
+  window.matchMedia = undefined
+  const client = createSimpleClient({
+    dataTransport: { execute: async () => ({}) },
+    hostUiTransport: {
+      request: async () => {
+        throw new Error('Wait a moment before opening another panel.')
+      },
+    },
+    toastTransport: {
+      showToast: options => toasts.push(options),
+    },
+  })
+  const container = createConnectedContainer()
+  const root = createRoot(container)
+
+  try {
+    await act(async () => {
+      root.render(createElement(react.ListView, { client, preset: sampleListPreset, source: sampleSource }))
+    })
+
+    container.querySelector('simple-record-view').onItemOpen({
+      appId: 'acme.crm',
+      kind: 'record',
+      recordId: 'rec-1',
+      tableName: 'ticket',
+    })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    assert.equal(toasts.length, 1)
+    assert.equal(toasts[0].variant, 'destructive')
+    assert.match(toasts[0].description, /Wait a moment/)
+  }
+  finally {
+    console.error = originalConsoleError
+    window.matchMedia = originalMatchMedia
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })

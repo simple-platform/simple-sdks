@@ -259,6 +259,36 @@ Titles are limited to 160 characters and descriptions to 1,000. The supported
 variants are `default` and `destructive`. React content and toast action
 callbacks are not sent across the iframe boundary.
 
+### Host creation dialogs and panels
+
+When the host negotiates the host UI capability, a Space can open the standard
+platform record creation modal or a slide-out host drawer panel:
+
+```ts
+// Opens the platform record creation dialog; resolves to null if cancelled.
+const created = await simple.ui.createRecord.open({
+  appId: 'com.acme.crm',
+  defaults: { status: 'Lead' },
+  tableName: 'contacts',
+})
+
+// Opens a record or app-owned Space in a slide-out host drawer panel.
+const result = await simple.ui.panel.open({
+  appId: 'com.acme.crm',
+  kind: 'record',
+  recordId: 'CON000123',
+  tableName: 'contacts',
+})
+
+// Programmatically closes the active panel opened by this Space.
+await simple.ui.panel.close()
+```
+
+Only one host dialog or panel may stay open at a time, and opening a panel
+expects either `{ kind: 'record', appId, tableName, recordId }` or `{ kind: 'space', spaceId }`
+within the same application. Calls reject with structured `SpaceProtocolError`
+code `'unavailable'` when the host did not negotiate host UI support.
+
 ### Record Space tabs
 
 Record Spaces can declare tabs in the platform record header:

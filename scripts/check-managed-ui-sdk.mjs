@@ -15,10 +15,12 @@ const runtime = { url: 'https://example.invalid/runtime.js', version: 'release-c
 const expected = { document: 'query ReleaseCheck { __typename }', variables: { check: true } }
 const client = createSimpleClient({
   dataTransport: { execute: async (document, variables) => ({ document, variables }) },
+  hostUiTransport: { request: async () => undefined },
   runtime,
 })
 const bridge = client[Symbol.for('@simpleplatform/sdk/space/managed-ui/v1')]
 assert.equal(typeof bridge?.graphql, 'function', `${manifest.name}@${manifest.version} lacks the managed UI bridge.`)
+assert.equal(bridge.hostUiAvailable, true, `${manifest.name}@${manifest.version} lacks negotiated host UI capability.`)
 assert.deepEqual(bridge.runtime, runtime)
 assert.deepEqual(await bridge.graphql(expected.document, expected.variables), expected)
 console.log(`${manifest.name}@${manifest.version}: managed UI bridge works.`)

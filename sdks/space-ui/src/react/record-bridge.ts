@@ -45,6 +45,8 @@ const MANAGED_UI_SYMBOL = Symbol.for('@simpleplatform/sdk/space/managed-ui/v1')
 
 export interface ManagedUiBridge {
   graphql: (document: string, variables?: Readonly<Record<string, unknown>>) => Promise<unknown>
+  hostUiAvailable: boolean
+  navigationAvailable?: boolean
   runtime?: RuntimeDescriptor
 }
 

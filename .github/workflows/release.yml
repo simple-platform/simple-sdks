@@ -143,19 +143,17 @@ jobs:
       # subject line is the one place a release is deliberate, so this lane reads
       # only that. The Rust step below turns it off for the same reason.
       #
-      # TWO SCOPES ARE THIS LANE'S. The Space SDK ships inside this package
-      # (`sdks/ts/src/space`), and its commits carry the scope `sdk-space`. Read
-      # as `sdk-ts` alone, a Space SDK feature counted as a patch and was left
-      # out of the changelog below: every one after 2.5.0 would have shipped
-      # that way. A `feat` under either scope is a minor and both are listed. A
-      # major is still only the sentence above, under `sdk-ts`.
+      # The SDK and UI Kit can ship from one coordinated change. The UI Kit
+      # scope also bumps this package when the same commit changes `sdks/ts`;
+      # `change_path` keeps UI Kit-only commits out of this lane. A major is
+      # still only the sentence above, under `sdk-ts`.
       - name: TypeScript SDK Version
         id: ts-version
         uses: paulhatch/semantic-version@9f72830310d5ed81233b641ee59253644cd8a8fc # v6.0.2
         with:
           tag_prefix: v
           major_pattern: '/\(sdk-ts\)!?: release the next major/'
-          minor_pattern: '/feat\((sdk-ts|sdk-space)\):/'
+          minor_pattern: '/feat\((sdk-ts|sdk-space|sdk-ui)\):/'
           version_format: '${major}.${minor}.${patch}'
           change_path: sdks/ts
           namespace: ts
@@ -321,18 +319,18 @@ jobs:
           PREV_TAG=$(git tag -l "v*-ts" --sort=-version:refname | head -n 1)
 
           if [ -z "$PREV_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"* %s (%h)" --grep="(sdk-ts)" --grep="(sdk-space)" -- sdks/ts)
+            COMMITS=$(git log --pretty=format:"* %s (%h)" --grep="(sdk-ts)" --grep="(sdk-space)" --grep="(sdk-ui)" -- sdks/ts)
           else
-            COMMITS=$(git log ${PREV_TAG}..HEAD --pretty=format:"* %s (%h)" --grep="(sdk-ts)" --grep="(sdk-space)" -- sdks/ts)
+            COMMITS=$(git log ${PREV_TAG}..HEAD --pretty=format:"* %s (%h)" --grep="(sdk-ts)" --grep="(sdk-space)" --grep="(sdk-ui)" -- sdks/ts)
           fi
 
-          # Organize commits by type. Both of this lane's scopes are read (see
+          # Organize commits by type. This lane reads three scopes (see
           # the version step), and a breaking commit is listed under Breaking
           # Changes only, not a second time under Other Changes.
-          FEATURES=$(echo "$COMMITS" | grep -E "feat\((sdk-ts|sdk-space)\):" || true)
-          FIXES=$(echo "$COMMITS" | grep -E "fix\((sdk-ts|sdk-space)\):" || true)
-          BREAKING=$(echo "$COMMITS" | grep -E "(feat|fix)\((sdk-ts|sdk-space)\)!:|BREAKING CHANGE" || true)
-          OTHER=$(echo "$COMMITS" | grep -v -E "(feat|fix)\((sdk-ts|sdk-space)\)!?:" || true)
+          FEATURES=$(echo "$COMMITS" | grep -E "feat\((sdk-ts|sdk-space|sdk-ui)\):" || true)
+          FIXES=$(echo "$COMMITS" | grep -E "fix\((sdk-ts|sdk-space|sdk-ui)\):" || true)
+          BREAKING=$(echo "$COMMITS" | grep -E "(feat|fix)\((sdk-ts|sdk-space|sdk-ui)\)!:|BREAKING CHANGE" || true)
+          OTHER=$(echo "$COMMITS" | grep -v -E "(feat|fix)\((sdk-ts|sdk-space|sdk-ui)\)!?:" || true)
 
           # Build changelog
           echo "## TypeScript SDK ${{ needs.version.outputs.ts-version }}" > changelog.md

@@ -6,13 +6,11 @@ import { isJsonValue } from './tasks.js'
 
 export const HOST_UI_PROTOCOL_VERSION = 1 as const
 export interface CreateRecordOptions { appId: string, tableName: string, defaults?: JsonObject }
-export type NewRecordOptions = CreateRecordOptions
 export type PanelContent = ({ kind: 'record' } & RecordReference) | { kind: 'space', spaceId: string }
 export interface SimpleCreateRecordClient {
   /** Opens the platform form without navigating. Null means the user cancelled. */
   open: (options: CreateRecordOptions) => Promise<RecordReference | null>
 }
-export type SimpleNewRecordClient = SimpleCreateRecordClient
 export interface SimplePanelClient {
   /** The host owns the panel chrome; arbitrary workflows use a Space of this app. Awaits until the panel closes. */
   open: (content: PanelContent) => Promise<{ closed: true, id: string }>
@@ -27,8 +25,6 @@ export function validateCreateRecordOptions(value: unknown): CreateRecordOptions
   }
   return { appId: value.appId as string, tableName: value.tableName as string, ...(value.defaults === undefined ? {} : { defaults: value.defaults as JsonObject }) }
 }
-export const validateNewRecordOptions = validateCreateRecordOptions
-
 export function validatePanelContent(value: unknown): PanelContent {
   if (!isObjectRecord(value))
     throw invalidRequest('Panel content must name a record or an app-owned Space.')
@@ -41,7 +37,6 @@ export function validatePanelContent(value: unknown): PanelContent {
 
 export function createHostUiClients(transport: SpaceTransport | undefined, nextRequestId: () => string): {
   createRecord: SimpleCreateRecordClient
-  newRecord: SimpleNewRecordClient
   panel: SimplePanelClient
 } {
   const request = async <T>(operation: string, payload: unknown): Promise<T> => {
@@ -60,7 +55,6 @@ export function createHostUiClients(transport: SpaceTransport | undefined, nextR
   }
   return {
     createRecord: createRecordClient,
-    newRecord: createRecordClient,
     panel: {
       close: async (id?: string) => {
         if (id !== undefined && !identifier(id))

@@ -149,8 +149,11 @@ export type ControlledFilterPropsV1
 
 export interface RecordViewPropsV1<TPreset extends RecordViewPresetV1> {
   client: SimpleClient
+  /** Overrides the default: open records in the host panel, or as a page on narrow screens. */
   onItemOpen?: (reference: ViewItemReferenceV1) => void
   preset: TPreset
+  showHeader?: boolean
+  showNewRecord?: boolean
   source: RecordSourceV1
 }
 
