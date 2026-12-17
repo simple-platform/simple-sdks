@@ -164,7 +164,7 @@ The TypeScript SDK is organized into focused modules for different capabilities:
 | **Security** | `@simpleplatform/sdk/security` | Security policy authoring |
 | **Settings** | `@simpleplatform/sdk/settings` | Application settings retrieval |
 | **Storage** | `@simpleplatform/sdk/storage` | File upload, and reading a stored file's bytes |
-| **Tasks** | `@simpleplatform/sdk/tasks` | Creating tasks from server actions |
+| **Tasks** | `@simpleplatform/sdk/tasks` | Creating tasks, and waking one with a note, from server actions |
 | **Space** | `@simpleplatform/sdk/space` | Record, data, document, task, UI, and action capabilities in a Space |
 
 ## Embedded Spaces
@@ -1177,6 +1177,30 @@ const { task } = await tasks.create({
 
 The result is `{ task: { id: 'TASK000042', revision: 0, status: 'queued' } }`.
 A new task starts at revision 0, also returned by the page's `tasks.create`.
+
+#### Signalling a task
+
+`tasks.signal()` wakes one task of your own app with a short note. The task's
+agent reads the note as information from outside, not as a person's
+instruction. The note acts for the task's own person: the platform takes the
+app and the user from the run, never from the call.
+
+`source` names what the note is about, in your app's words, for example a
+change order and its revision. The same task and source are delivered once, so
+sending it again wakes nothing. A completed task is reopened by a note; a
+cancelled or failed task refuses it. Only your own app's tasks can be
+signalled; any other task is refused as unavailable. As with `create`, the
+host's refusal message, which begins with its code, is the error message.
+
+```typescript
+const { task } = await tasks.signal({
+  content: 'Revision 2 was approved with a lower price',
+  source: 'change-order:CO-7:rev-2',
+  taskId: 'TASK000042'
+}, request.context)
+```
+
+The result is `{ task: { id, revision, status } }`, as for `create`.
 
 ### Storage Module
 

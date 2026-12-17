@@ -103,3 +103,71 @@ test('refuses successful replies that do not contain a task summary', async () =
     )
   }
 })
+
+test('signals a task with exactly the contract request and returns the task', async () => {
+  const calls = install(() => ({
+    data: { task: { id: 'TASK000042', revision: 3, status: 'queued' } },
+    ok: true,
+  }))
+
+  assert.deepEqual(await tasks.signal({
+    content: 'Revision 2 was approved',
+    source: 'change-order:CO-7:rev-2',
+    taskId: 'TASK000042',
+  }, context), { task: { id: 'TASK000042', revision: 3, status: 'queued' } })
+  assert.deepEqual(calls, [{
+    name: 'action:tasks/signal',
+    params: {
+      content: 'Revision 2 was approved',
+      source: 'change-order:CO-7:rev-2',
+      task_id: 'TASK000042',
+    },
+  }])
+  assert.deepEqual(Object.keys(calls[0].params).sort(), ['content', 'source', 'task_id'])
+})
+
+test('refuses each empty signal argument without posting', async () => {
+  const calls = install(() => assert.fail('invalid input must not reach the host'))
+  const valid = { content: 'A note', source: 'change-order:CO-7', taskId: 'TASK000042' }
+
+  for (const name of ['taskId', 'source', 'content']) {
+    for (const value of ['', '  ', undefined, 7]) {
+      await assert.rejects(
+        tasks.signal({ ...valid, [name]: value }, context),
+        new RegExp(`^Error: ${name} is required to signal a task$`),
+      )
+    }
+  }
+
+  assert.deepEqual(calls, [])
+})
+
+test('surfaces the signal refusal message unchanged', async () => {
+  install(() => ({ error: { message: 'TASK_ACCESS_DENIED: The task is unavailable.' }, ok: false }))
+
+  await assert.rejects(
+    tasks.signal({ content: 'A note', source: 'change-order:CO-7', taskId: 'TASK000042' }, context),
+    error => error instanceof Error && error.message === 'TASK_ACCESS_DENIED: The task is unavailable.',
+  )
+})
+
+test('refuses successful signal replies that do not contain a task summary', async () => {
+  for (const data of [
+    undefined,
+    null,
+    [],
+    {},
+    { task: null },
+    { task: [] },
+    { task: {} },
+    { task: { id: 42, revision: 0, status: 'queued' } },
+    { task: { id: 'TASK000042', revision: '0', status: 'queued' } },
+    { task: { id: 'TASK000042', revision: 0, status: false } },
+  ]) {
+    install(() => ({ data, ok: true }))
+    await assert.rejects(
+      tasks.signal({ content: 'A note', source: 'change-order:CO-7', taskId: 'TASK000042' }, context),
+      /Task signal response was not understood/,
+    )
+  }
+})
