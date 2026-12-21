@@ -774,11 +774,11 @@ simple.Handle(async (request) => {
 })
 ```
 
-| Tag             | Shape                                           | What it says                                                                                                                              |
-| --------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tool`         | bare, no value                                  | This action can be reached as a tool                                                                                                      |
-| `@shortdesc`    | one line, up to 300 characters, written once    | What this is, read in a listing of tools                                                                                                  |
-| `@usewhen`      | one line, up to 100 characters, up to ten times | One occasion for reaching for this rather than something else                                                                             |
+| Tag          | Shape                                           | What it says                                                  |
+| ------------ | ----------------------------------------------- | ------------------------------------------------------------- |
+| `@tool`      | bare, no value                                  | This action can be reached as a tool                          |
+| `@shortdesc` | one line, up to 300 characters, written once    | What this is, read in a listing of tools                      |
+| `@usewhen`   | one line, up to 100 characters, up to ten times | One occasion for reaching for this rather than something else |
 
 The prose above the tags is the full description, and stays exactly as
 written. Each tag is declared in `tsdoc.json`, so an editor with TSDoc support
