@@ -212,8 +212,8 @@ the UI Kit requires `^4.0.0`. Inbox remains platform-only;
 standalone filter-builder components are private. See the
 [UI Kit collection contracts](../space-ui/README.md#managed-database-backed-views).
 
-Record Spaces can replace the platform main actions in the header while
-mounted:
+Both Record Spaces and Standalone Spaces can declare main header actions while
+mounted (when negotiated by the host):
 
 ```ts
 simple.ui.header.actions.set([
@@ -228,10 +228,9 @@ simple.ui.header.actions.set([
 
 Promise-returning callbacks show button loading automatically. `actions.set([])`
 renders no main actions. While a custom Record Space is active, this replaces
-the platform `Update` button and persisted View Actions; those defaults return
-when the Space unloads or the user selects the standard view. The full
-pre-release interface and examples live in the
-[`@simpleplatform/ui-kit` README](../space-ui/README.md).
+the platform `Update` button and persisted View Actions; in Standalone Spaces,
+actions appear in the host top bar (and collapse secondary actions into a mobile
+overflow Action Sheet on narrow screens).
 
 A header action owns its own save feedback. `record.submit()` returns validation
 state without choosing UI; call `simple.ui.toast.show()` when the Space should
@@ -246,6 +245,7 @@ Any Space can show feedback with Simple's existing toast presenter and theme:
 simple.ui.toast.show({
   description: 'Your changes are ready.',
   title: 'Saved',
+  variant: 'success',
 })
 
 simple.ui.toast.show({
@@ -256,28 +256,34 @@ simple.ui.toast.show({
 
 At least one of `title` or `description` is required, and both are plain text.
 Titles are limited to 160 characters and descriptions to 1,000. The supported
-variants are `default` and `destructive`. React content and toast action
-callbacks are not sent across the iframe boundary.
+variants are `default`, `success`, and `destructive`. React content and toast
+action callbacks are not sent across the iframe boundary.
 
-### Host creation dialogs and panels
+### Host creation dialogs, confirmations, and panels
 
-When the host negotiates the host UI capability, a Space can open the standard
-platform record creation modal or a slide-out host drawer panel:
+When the host negotiates the host UI capability, a Space can open a host
+confirmation dialog, the standard platform record creation modal, or a slide-out
+host drawer panel. `appId` is optional and defaults to `simple.context.applicationId`:
 
 ```ts
+// Opens a host confirmation dialog (AlertDialog on desktop, bottom sheet on mobile).
+const confirmed = await simple.ui.confirm.open({
+  confirmLabel: 'Archive',
+  description: 'This moves the record out of active dispatch.',
+  title: 'Archive work order?',
+  variant: 'destructive',
+})
+
 // Opens the platform record creation dialog; resolves to null if cancelled.
 const created = await simple.ui.createRecord.open({
-  appId: 'com.acme.crm',
   defaults: { status: 'Lead' },
   tableName: 'contacts',
 })
 
-// Opens a record or app-owned Space in a slide-out host drawer panel.
+// Opens a record or app-owned Space (by stable space name) in a host drawer panel.
 const result = await simple.ui.panel.open({
-  appId: 'com.acme.crm',
-  kind: 'record',
-  recordId: 'CON000123',
-  tableName: 'contacts',
+  kind: 'space',
+  space: 'solar-walkthrough',
 })
 
 // Programmatically closes the active panel opened by this Space.
@@ -285,13 +291,13 @@ await simple.ui.panel.close()
 ```
 
 Only one host dialog or panel may stay open at a time, and opening a panel
-expects either `{ kind: 'record', appId, tableName, recordId }` or `{ kind: 'space', spaceId }`
+expects either `{ kind: 'record', tableName, recordId, appId? }` or `{ kind: 'space', space }`
 within the same application. Calls reject with structured `SpaceProtocolError`
 code `'unavailable'` when the host did not negotiate host UI support.
 
-### Record Space tabs
+### Space tabs
 
-Record Spaces can declare tabs in the platform record header:
+Both Record Spaces and Standalone Spaces can declare platform-rendered tabs:
 
 ```ts
 const { selectedTabId } = await simple.ui.tabs.set({
@@ -332,45 +338,39 @@ the `onChange` callback once, deduplicating the response and event. Both methods
 with structured `SpaceProtocolError` code `'unavailable'` outside a record Space or
 when the tabs capability was not negotiated.
 
-### Open a platform page
+### Typed platform navigation and URL-synced params
 
-Ask the host to open a host-relative platform path from any Space:
-
-```ts
-simple.navigation.open({ path: '/om/<application>/<table>/<record>' })
-simple.navigation.open({ path: '/tasks/<task>', target: 'new-tab' })
-```
-
-`'same-tab'` opens the path in the platform tab the Space is shown in (a Space
-cannot navigate its own frame); `'new-tab'` opens it in a new browser tab. The
-target defaults to `'same-tab'`.
-These are the platform's own names, not the browser's `_self` and `_blank`:
-the platform's navigation message already carried them, and they leave room
-for platform targets a browser has no name for.
-`open()` returns `void` as soon as the request is posted. The host gives no
-confirmation, and a host without the navigation handler ignores the message.
-
-To open an address outside the platform, pass an absolute HTTPS `url` in place
-of the `path`. It opens only in a new tab, so `target: 'new-tab'` is required.
-`open()` takes `NavigationOpenOptions` (`{ path, target? }`) or
-`NavigationOpenUrlOptions` (`{ url, target: 'new-tab' }`):
+Ask the host to navigate using typed destinations (`appId` defaults to
+`simple.context.applicationId` when omitted):
 
 ```ts
-simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
+simple.navigation.open({ kind: 'record', recordId: 'REC001', tableName: 'work_order' })
+simple.navigation.open({ kind: 'record', recordId: 'REC001', tab: 'terms', tableName: 'contract', target: 'new-tab' })
+simple.navigation.open({ kind: 'table', tableName: 'work_order' })
+simple.navigation.open({ kind: 'space', params: { job: 'J-1' }, space: 'time-review', tab: 'pending' })
+simple.navigation.open({ documentId: 'DOC001', kind: 'knowledge' })
+simple.navigation.open({ kind: 'url', target: 'new-tab', url: 'https://example.com/help' })
 ```
 
-The platform opens it with `noopener` and `noreferrer`, so the new tab has no
-handle back to the platform tab. `open()` first answers `'unavailable'` when
-the host is not HTTPS or has no navigation bridge. Only then does it check the
-`url`, and throw `SpaceProtocolError` with code `'invalid_request'` for a `url` with
-`'same-tab'` or with no target, a `url` that is not HTTPS, a `url` that
-carries a username or a password, and options that hold both a `path` and a
-`url`, or neither. The SDK sends the address as the browser parses it. A
-platform that opens only its own pages does not open it, and sends no reply.
+`'same-tab'` opens the destination in the current platform tab; `'new-tab'`
+opens it in a new browser tab (or native in-app browser for external HTTPS URLs
+listed in `permissions.links`). External `url` destinations require `target: 'new-tab'`,
+HTTPS, and no embedded credentials.
 
-The platform opens an outside address only when the Space lists its origin
-under `permissions.links` in its manifest, for example `https://*.example.com`.
-An unlisted address does not open.
+Standalone and Record Spaces can also keep internal filter or detail state
+synced with the host URL query string without remounting the iframe, enabling
+deep links and native browser/swipe Back automatically:
+
+```ts
+const current = simple.navigation.params.get()
+simple.navigation.params.set({ job: 'J-42' }) // pushes history entry
+simple.navigation.params.set({ filter: 'open', job: null }, { replace: true })
+const unsubscribe = simple.navigation.params.subscribe((nextParams) => {
+  // Fires on browser Back/Forward or native swipe-back
+})
+```
+
+Reserved host query keys (`tab`, `view`) are rejected by `navigation.params.set`.
 
 ### Space context
 

@@ -8,6 +8,7 @@ import {
   HEADER_ACTIONS_PROTOCOL_VERSION,
   isSpaceContext,
   MANAGED_RECORD_FORM_PROTOCOL_VERSION,
+  NAVIGATION_PARAMS_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
   RECORDS_PROTOCOL_VERSION,
   SpaceDataError,
@@ -29,9 +30,16 @@ export type {
   HeaderActionType,
   JsonObject,
   JsonValue,
-  NavigationOpenOptions,
-  NavigationOpenUrlOptions,
+  NavigationDestination,
+  NavigationKnowledgeDestination,
+  NavigationParams,
+  NavigationParamsSetOptions,
+  NavigationRecordDestination,
+  NavigationRequestPayload,
+  NavigationSpaceDestination,
+  NavigationTableDestination,
   NavigationTarget,
+  NavigationUrlDestination,
   OpenRecordOptions,
   RecordErrorSnapshot,
   RecordFieldSnapshot,
@@ -43,6 +51,7 @@ export type {
   RecordSnapshot,
   RecordSubmitResult,
   RecordUpdateResult,
+  ResolvedNavigationDestination,
   SetTabsOptions,
   SimpleActionsClient,
   SimpleClient,
@@ -51,6 +60,7 @@ export type {
   SimpleHeaderActionsClient,
   SimpleHeaderClient,
   SimpleNavigationClient,
+  SimpleNavigationParamsClient,
   SimpleRecordsClient,
   SimpleTabsClient,
   SimpleTasksClient,
@@ -73,8 +83,8 @@ export type {
 } from './core.js'
 export { HOST_UI_PROTOCOL_VERSION } from './host-ui.js'
 
-export { HEADER_ACTIONS_PROTOCOL_VERSION, PROTOCOL_VERSION, RECORDS_PROTOCOL_VERSION, SpaceDataError, SpaceProtocolError, TABS_PROTOCOL_VERSION, TOAST_PROTOCOL_VERSION }
-export type { CreateRecordOptions, PanelContent, SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
+export { HEADER_ACTIONS_PROTOCOL_VERSION, NAVIGATION_PARAMS_PROTOCOL_VERSION, PROTOCOL_VERSION, RECORDS_PROTOCOL_VERSION, SpaceDataError, SpaceProtocolError, TABS_PROTOCOL_VERSION, TOAST_PROTOCOL_VERSION }
+export type { ConfirmOptions, CreateRecordOptions, PanelContent, SimpleConfirmClient, SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
 
 interface SpaceWindowLike {
   addEventListener: (type: 'message', listener: (event: SpaceMessageEvent) => void) => void
@@ -180,13 +190,15 @@ export function connect({ targetOrigin }: ConnectOptions): Promise<SimpleClient>
         dataTransport: transport,
         documentTransport: protocols?.document === PROTOCOL_VERSION ? transport : undefined,
         formModelTransport: protocols?.form === MANAGED_RECORD_FORM_PROTOCOL_VERSION || protocols?.form === 2 ? transport : undefined,
-        headerTransport: hasRecord && protocols?.header === HEADER_ACTIONS_PROTOCOL_VERSION ? transport : undefined,
+        headerTransport: protocols?.header === HEADER_ACTIONS_PROTOCOL_VERSION ? transport : undefined,
         hostOrigin: targetOrigin,
         hostUiTransport: protocols?.hostUi === HOST_UI_PROTOCOL_VERSION ? transport : undefined,
+        initialNavigationParams: isObjectRecord(event.data.params) ? event.data.params as Record<string, string> : undefined,
+        navigationParamsEnabled: protocols?.params === NAVIGATION_PARAMS_PROTOCOL_VERSION,
         navigationTransport: transport,
         recordsTransport: hasRecords ? transport : undefined,
         runtime: event.data.runtime,
-        tabsTransport: hasRecord && protocols?.tabs === TABS_PROTOCOL_VERSION ? transport : undefined,
+        tabsTransport: protocols?.tabs === TABS_PROTOCOL_VERSION ? transport : undefined,
         taskTransport: protocols?.task === PROTOCOL_VERSION ? transport : undefined,
         toastTransport: protocols?.toast === TOAST_PROTOCOL_VERSION ? transport : undefined,
         transport: hasRecord ? transport : undefined,
@@ -201,6 +213,7 @@ export function connect({ targetOrigin }: ConnectOptions): Promise<SimpleClient>
         form: [MANAGED_RECORD_FORM_PROTOCOL_VERSION, 2],
         header: [HEADER_ACTIONS_PROTOCOL_VERSION],
         hostUi: [HOST_UI_PROTOCOL_VERSION],
+        params: [NAVIGATION_PARAMS_PROTOCOL_VERSION],
         record: [PROTOCOL_VERSION],
         records: [RECORDS_PROTOCOL_VERSION],
         tabs: [TABS_PROTOCOL_VERSION],
@@ -232,12 +245,14 @@ function isOrigin(targetOrigin: string): boolean {
 
 function isInitializationMessage(value: unknown): value is {
   context: unknown
+  params?: unknown
   protocols?: {
     action?: unknown
     document?: unknown
     form?: unknown
-    hostUi?: unknown
     header?: unknown
+    hostUi?: unknown
+    params?: unknown
     record?: unknown
     records?: unknown
     tabs?: unknown

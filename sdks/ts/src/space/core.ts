@@ -1,7 +1,7 @@
 import type { Tenant, User } from '../types.js'
 import type { SimpleActionsClient } from './actions.js'
 import type { SimpleDocumentsClient } from './documents.js'
-import type { SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
+import type { SimpleConfirmClient, SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
 import type { SimpleNavigationClient, SpaceNavigationTransport } from './navigation.js'
 import type { SpaceTransport } from './protocol.js'
 import type {
@@ -45,11 +45,21 @@ export type {
   SimpleDocumentsClient,
   StagedDocumentHandle,
 } from './documents.js'
+export { NAVIGATION_PARAMS_PROTOCOL_VERSION } from './navigation.js'
 export type {
-  NavigationOpenOptions,
-  NavigationOpenUrlOptions,
+  NavigationDestination,
+  NavigationKnowledgeDestination,
+  NavigationParams,
+  NavigationParamsSetOptions,
+  NavigationRecordDestination,
+  NavigationRequestPayload,
+  NavigationSpaceDestination,
+  NavigationTableDestination,
   NavigationTarget,
+  NavigationUrlDestination,
+  ResolvedNavigationDestination,
   SimpleNavigationClient,
+  SimpleNavigationParamsClient,
   SpaceNavigationTransport,
 } from './navigation.js'
 export { PROTOCOL_VERSION, SpaceDataError, SpaceProtocolError } from './protocol.js'
@@ -132,6 +142,7 @@ export type SpaceContext
     user?: User
   }
   | {
+    applicationId: string
     kind: 'standalone'
     /** The tenant the Space runs in, named as an action's context names it. Absent on older hosts. */
     tenant?: Tenant
@@ -160,9 +171,10 @@ export interface SimpleClient {
   records: SimpleRecordsClient
   tasks: SimpleTasksClient
   ui: {
+    confirm: SimpleConfirmClient
     createRecord: SimpleCreateRecordClient
-    panel: SimplePanelClient
     header: SimpleHeaderClient
+    panel: SimplePanelClient
     tabs: SimpleTabsClient
     toast: SimpleToastClient
   }
@@ -177,9 +189,11 @@ export interface SimpleClientOptions {
   /** Present only when the host negotiated the document protocol. */
   documentTransport?: SpaceTransport
   formModelTransport?: RecordFormModelTransport
+  headerTransport?: SpaceHeaderTransport
   hostOrigin?: string
   hostUiTransport?: SpaceTransport
-  headerTransport?: SpaceHeaderTransport
+  initialNavigationParams?: Record<string, string>
+  navigationParamsEnabled?: boolean
   navigationTransport?: SpaceNavigationTransport
   nextRequestId?: () => string
   /** Present only when the host negotiated the records protocol. */
@@ -197,13 +211,15 @@ const MANAGED_UI_SYMBOL = Symbol.for('@simpleplatform/sdk/space/managed-ui/v1')
 export function createSimpleClient({
   actionTransport,
   capabilities,
-  context = { kind: 'standalone' },
+  context = { applicationId: '', kind: 'standalone' },
   dataTransport,
   documentTransport,
   formModelTransport,
   headerTransport,
   hostOrigin,
   hostUiTransport,
+  initialNavigationParams,
+  navigationParamsEnabled = false,
   navigationTransport,
   nextRequestId = createRequestId,
   recordsTransport,
@@ -214,6 +230,8 @@ export function createSimpleClient({
   transport,
 }: SimpleClientOptions): SimpleClient {
   const immutableContext = deepFreeze(structuredClone(context))
+  const defaultAppId = isNonBlankString(immutableContext.applicationId) ? immutableContext.applicationId : undefined
+
   const recordFormCapabilities = capabilities && toastTransport
     ? {
         ...capabilities,
@@ -262,6 +280,7 @@ export function createSimpleClient({
   const records = createRecordsClient({
     capabilities: recordFormCapabilities,
     currentRecord: record,
+    defaultAppId,
     graphql: (document, variables) => executeData(dataTransport, document, variables),
     nextRequestId,
     recordsTransport,
@@ -276,13 +295,17 @@ export function createSimpleClient({
       query: (document, variables) => executeData(dataTransport, document, variables),
     },
     documents: createDocumentsClient(documentTransport, nextRequestId),
-    navigation: createNavigationClient(hostOrigin, navigationTransport),
+    navigation: createNavigationClient(hostOrigin, navigationTransport, {
+      defaultAppId,
+      initialParams: initialNavigationParams,
+      paramsEnabled: navigationParamsEnabled,
+    }),
     records,
     tasks: createTasksClient(taskTransport, nextRequestId),
     ui: {
-      ...createHostUiClients(hostUiTransport, nextRequestId),
-      header: createHeaderClient(immutableContext.kind === 'record', headerTransport),
-      tabs: createTabsClient(immutableContext.kind === 'record', tabsTransport, nextRequestId),
+      ...createHostUiClients(hostUiTransport, nextRequestId, defaultAppId),
+      header: createHeaderClient(headerTransport),
+      tabs: createTabsClient(tabsTransport, nextRequestId),
       toast: createToastClient(toastTransport),
     },
   }
@@ -304,12 +327,10 @@ export function createSimpleClient({
   return client
 }
 
-/** An action's context names the user by an optional ID; a supplied ID is non-blank. */
 function isContextUser(value: unknown): value is User {
   return isObjectRecord(value) && (value.id === undefined || isNonBlankString(value.id))
 }
 
-/** An action's context names the tenant, with an optional ID and host; supplied text is non-blank. */
 function isContextTenant(value: unknown): value is Tenant {
   return isObjectRecord(value)
     && isNonBlankString(value.name)
@@ -327,8 +348,9 @@ export function isSpaceContext(value: unknown): value is SpaceContext {
   if (value.tenant !== undefined && !isContextTenant(value.tenant))
     return false
 
-  if (value.kind === 'standalone')
-    return true
+  if (value.kind === 'standalone') {
+    return value.applicationId === undefined || isNonBlankString(value.applicationId)
+  }
 
   return value.kind === 'record'
     && typeof value.applicationId === 'string'

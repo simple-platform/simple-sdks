@@ -185,7 +185,7 @@ function notifyHostOpenFailure(client: SimpleClient, error: unknown): void {
 function openRecordInHost(client: SimpleClient, reference: ViewItemReferenceV1, bridge: ManagedUiBridge): void {
   try {
     if (isNarrowScreen() && bridge.navigationAvailable) {
-      client.navigation.open({ path: `/om/${reference.appId}/${reference.tableName}/${reference.recordId}` })
+      client.navigation.open({ appId: reference.appId, kind: 'record', recordId: reference.recordId, tableName: reference.tableName })
       return
     }
     void client.ui.panel.open({ ...reference }).catch((error: unknown) => {

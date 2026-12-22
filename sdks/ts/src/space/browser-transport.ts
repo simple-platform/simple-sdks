@@ -1,5 +1,5 @@
 import type { GraphQLVariables, SpaceDataTransport } from './core.js'
-import type { SpaceNavigationTransport } from './navigation.js'
+import type { NavigationRequestPayload, SpaceNavigationTransport } from './navigation.js'
 import type { ProtocolRequest, ProtocolResponse, SpaceTransport } from './protocol.js'
 import type { RecordFormCapabilities, RecordFormHostLifecycle } from './record-form.js'
 import type { SpaceThemeSnapshot } from './theme.js'
@@ -50,6 +50,7 @@ export function createMessagePortTransport(
     resolve: (value: unknown) => void
   }>()
   const tabListeners = new Set<(event: SpaceTabsSelectionEvent) => void>()
+  const navigationParamsListeners = new Set<(params: Record<string, string>) => void>()
   let isPortClosed = false
   if (typeof (port as unknown as EventTarget).addEventListener === 'function') {
     (port as unknown as EventTarget).addEventListener('close', () => {
@@ -70,6 +71,7 @@ export function createMessagePortTransport(
       errors: unknown
       form: unknown
       id: unknown
+      params: unknown
       response: ProtocolResponse<unknown>
       theme: unknown
       type: string
@@ -128,6 +130,25 @@ export function createMessagePortTransport(
         const snapshot = parseThemeSnapshot(envelope.theme)
         if (snapshot) {
           onThemeChanged(snapshot)
+        }
+      }
+      return
+    }
+
+    if (envelope.type === 'SPACE_NAVIGATION_PARAMS_CHANGED') {
+      if (isObjectRecord(envelope.params)) {
+        const params: Record<string, string> = {}
+        for (const [key, val] of Object.entries(envelope.params)) {
+          if (typeof val === 'string')
+            params[key] = val
+        }
+        for (const listener of navigationParamsListeners) {
+          try {
+            listener(params)
+          }
+          catch {
+            // Callback errors must not break transport
+          }
         }
       }
       return
@@ -291,9 +312,9 @@ export function createMessagePortTransport(
       })
     },
     isClosed: () => isPortClosed || Boolean((port as { closed?: boolean }).closed),
-    navigate: (url, target) => {
+    navigate: (payload: NavigationRequestPayload) => {
       port.postMessage({
-        payload: { target, url },
+        payload,
         type: 'NAVIGATE_REQUEST',
       })
     },
@@ -330,11 +351,20 @@ export function createMessagePortTransport(
         type: 'SPACE_HEADER_ACTIONS_SET',
       })
     },
+    setNavigationParams: (params: Record<string, string>, replace: boolean) => {
+      port.postMessage({ params, replace, type: 'SPACE_NAVIGATION_PARAMS_SET' })
+    },
     showToast: (options: SpaceToastOptions) => {
       port.postMessage({ options, type: 'SPACE_TOAST_SHOW' })
     },
     subscribeFormModel: (listener: (form: unknown) => void) => {
       return formModelManager.subscribeFormModel(listener)
+    },
+    subscribeNavigationParams: (listener: (params: Record<string, string>) => void) => {
+      navigationParamsListeners.add(listener)
+      return () => {
+        navigationParamsListeners.delete(listener)
+      }
     },
     subscribeTabSelected: (listener: (event: SpaceTabsSelectionEvent) => void) => {
       tabListeners.add(listener)
@@ -374,9 +404,6 @@ function readGraphQLErrorMessage(error: unknown, errors: unknown): string {
     }
     : undefined
 
-  // The host always sends `error` beside `errors`, and `error` holds only the
-  // top-level messages. The text a person can act on is under `extensions`,
-  // so it is read first.
   const issue = details?.extensions?.issues?.[0]?.message
   if (typeof issue === 'string' && issue)
     return issue

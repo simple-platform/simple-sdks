@@ -240,7 +240,7 @@ test('connects a Space without exposing embedded transport configuration', async
     const connection = connect({ targetOrigin: 'https://acme.simple.lcl' })
 
     assert.deepEqual(spaceWindow.parentMessages, [{
-      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
+      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
       targetOrigin: 'https://acme.simple.lcl',
     }])
 
@@ -623,7 +623,7 @@ test('offers supported Space capabilities including document staging', async () 
     const connection = connect({ targetOrigin: 'https://acme.simple.lcl' })
 
     assert.deepEqual(spaceWindow.parentMessages, [{
-      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
+      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
       targetOrigin: 'https://acme.simple.lcl',
     }])
 
@@ -666,6 +666,7 @@ test('SPACE_READY advertises supported protocol versions including records: [1]'
       form: [3, 2],
       header: [1],
       hostUi: [1],
+      params: [1],
       record: [1],
       records: [1],
       tabs: [1],
@@ -745,16 +746,11 @@ test('keeps header callbacks inside the Space while sending only button state to
   })
 })
 
-test('actions.set rejects with structured unavailable errors in standalone context or when host capability is absent', async () => {
+test('actions.set works in standalone Spaces when negotiated and rejects when host capability is absent', async () => {
   const standalonePort = new FakePort()
-  const standalone = await connectWithHost(standalonePort, { kind: 'standalone' }, { header: 1 })
-  assert.equal('setActions' in standalone.ui.header, false)
-  assert.throws(
-    () => standalone.ui.header.actions.set([]),
-    error => error instanceof SpaceProtocolError
-      && error.code === 'unavailable'
-      && error.message === 'Header actions are available only when this Space is configured as a record view.',
-  )
+  const standalone = await connectWithHost(standalonePort, { applicationId: 'app-a', kind: 'standalone' }, { header: 1 })
+  standalone.ui.header.actions.set([{ id: 'new', label: 'New', onClick: () => {} }])
+  assert.equal(standalonePort.sent.at(-1).type, 'SPACE_HEADER_ACTIONS_SET')
 
   const unsupportedPort = new FakePort()
   const unsupported = await connectWithHost(unsupportedPort, recordContext, { record: 1 })
@@ -763,7 +759,7 @@ test('actions.set rejects with structured unavailable errors in standalone conte
     () => unsupported.ui.header.actions.set([]),
     error => error instanceof SpaceProtocolError
       && error.code === 'unavailable'
-      && error.message === 'The header-action bridge is unavailable for this record Space.',
+      && error.message === 'The header-action bridge is unavailable for this Space.',
   )
 })
 
@@ -2211,18 +2207,18 @@ test('SDK submit keeps host form busy during preparation and clears it after fai
   assert.equal((await requestHostForm(port, record.id, 'check')).busy, false)
 })
 
-test('negotiates host UI for standalone Spaces without requiring a route record', async () => {
+test('negotiates host UI for standalone Spaces without requiring a route record and defaults appId', async () => {
   const port = new FakePort()
-  const simple = await connectWithHost(port, { kind: 'standalone' }, { hostUi: 1 })
-  const opened = simple.ui.panel.open({ kind: 'space', spaceId: 'SPC000003' })
+  const simple = await connectWithHost(port, { applicationId: 'acme.crm', kind: 'standalone' }, { hostUi: 1 })
+  const opened = simple.ui.panel.open({ kind: 'space', space: 'solar-walkthrough' })
   assert.equal(port.sent.length, 1)
   const { request } = port.sent[0]
   assert.equal(request.operation, 'ui.panel.open')
-  assert.deepEqual(request.payload, { kind: 'space', spaceId: 'SPC000003' })
+  assert.deepEqual(request.payload, { kind: 'space', space: 'solar-walkthrough' })
   port.emit({ response: { ok: true, protocol: 1, requestId: request.requestId, result: { closed: true, id: 'panel-1' } }, type: 'SPACE_PROTOCOL_RESPONSE' })
   assert.deepEqual(await opened, { closed: true, id: 'panel-1' })
 
-  const createdPromise = simple.ui.createRecord.open({ appId: 'acme.crm', tableName: 'ticket' })
+  const createdPromise = simple.ui.createRecord.open({ tableName: 'ticket' })
   assert.equal(port.sent.length, 2)
   const createRequest = port.sent[1].request
   assert.equal(createRequest.operation, 'ui.createRecord.open')
@@ -2230,6 +2226,14 @@ test('negotiates host UI for standalone Spaces without requiring a route record'
   const createdRecord = { appId: 'acme.crm', kind: 'record', recordId: 'REC000001', tableName: 'ticket' }
   port.emit({ response: { ok: true, protocol: 1, requestId: createRequest.requestId, result: createdRecord }, type: 'SPACE_PROTOCOL_RESPONSE' })
   assert.deepEqual(await createdPromise, createdRecord)
+
+  const confirmPromise = simple.ui.confirm.open({ confirmLabel: 'Archive', title: 'Archive ticket?', variant: 'destructive' })
+  assert.equal(port.sent.length, 3)
+  const confirmRequest = port.sent[2].request
+  assert.equal(confirmRequest.operation, 'ui.confirm.open')
+  assert.deepEqual(confirmRequest.payload, { confirmLabel: 'Archive', title: 'Archive ticket?', variant: 'destructive' })
+  port.emit({ response: { ok: true, protocol: 1, requestId: confirmRequest.requestId, result: true }, type: 'SPACE_PROTOCOL_RESPONSE' })
+  assert.equal(await confirmPromise, true)
 })
 
 test('keeps host UI unavailable when the host did not negotiate it', async () => {
@@ -2264,12 +2268,12 @@ test('record and app-owned Space panels forward content and support closing by r
   const { requests, simple } = setup(request => request.operation === 'ui.panel.close' ? true : { closed: true, id: 'panel-1' })
   const content = { ...reference, kind: 'record' }
   assert.deepEqual(await simple.ui.panel.open(content), { closed: true, id: 'panel-1' })
-  assert.deepEqual(await simple.ui.panel.open({ kind: 'space', spaceId: 'SPC000003' }), { closed: true, id: 'panel-1' })
+  assert.deepEqual(await simple.ui.panel.open({ kind: 'space', space: 'solar-walkthrough' }), { closed: true, id: 'panel-1' })
   assert.equal(await simple.ui.panel.close('panel-1'), true)
   assert.equal(await simple.ui.panel.close(), true)
   assert.deepEqual(requests.map(request => [request.operation, request.payload]), [
     ['ui.panel.open', content],
-    ['ui.panel.open', { kind: 'space', spaceId: 'SPC000003' }],
+    ['ui.panel.open', { kind: 'space', space: 'solar-walkthrough' }],
     ['ui.panel.close', { id: 'panel-1' }],
     ['ui.panel.close', {}],
   ])
@@ -2305,9 +2309,10 @@ test('rejects malformed successful results for all three host operations', async
 
 test('unnegotiated transport fails explicitly, and host authorization errors remain unchanged', async () => {
   const unavailable = createSimpleClient({})
+  await assert.rejects(() => unavailable.ui.confirm.open({ title: 'Proceed?' }), isError('unavailable'))
   await assert.rejects(() => unavailable.ui.createRecord.open({ appId: 'app', tableName: 'table' }), isError('unavailable'))
-  await assert.rejects(() => unavailable.ui.panel.open({ kind: 'space', spaceId: 'SPC000003' }), isError('unavailable'))
+  await assert.rejects(() => unavailable.ui.panel.open({ kind: 'space', space: 'solar-walkthrough' }), isError('unavailable'))
   await assert.rejects(() => unavailable.ui.panel.close('panel-1'), isError('unavailable'))
   const simple = createSimpleClient({ hostUiTransport: { request: async request => ({ error: { code: 'forbidden', message: 'This Space cannot open that content.' }, ok: false, protocol: 1, requestId: request.requestId }) } })
-  await assert.rejects(() => simple.ui.panel.open({ kind: 'space', spaceId: 'SPC000003' }), error => isError('forbidden')(error) && error.message === 'This Space cannot open that content.')
+  await assert.rejects(() => simple.ui.panel.open({ kind: 'space', space: 'solar-walkthrough' }), error => isError('forbidden')(error) && error.message === 'This Space cannot open that content.')
 })

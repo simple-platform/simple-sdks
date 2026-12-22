@@ -89,7 +89,11 @@ export interface RecordReference {
   tableName: string
 }
 
-export type OpenRecordOptions = RecordReference
+export interface OpenRecordOptions {
+  appId?: string
+  recordId: string
+  tableName: string
+}
 
 export interface RecordOpenRequest extends ProtocolRequest<{
   appId: string
@@ -199,11 +203,12 @@ export function isRecordOpenResult(value: unknown): value is RecordOpenResult {
     && (result.form === undefined || isManagedRecordFormModel(result.form))
 }
 
-export function validateRecordReference(value: unknown): RecordReference {
+export function validateRecordReference(value: unknown, defaultAppId?: string): RecordReference {
   if (!isObjectRecord(value)) {
     throw invalidRequest('Record reference must be an object.')
   }
-  const { appId, recordId, tableName } = value
+  const { appId: rawAppId, recordId, tableName } = value
+  const appId = rawAppId === undefined ? defaultAppId : rawAppId
   if (!isNonBlankString(appId)) {
     throw invalidRequest('Record appId must be a non-empty string.')
   }
@@ -351,14 +356,15 @@ export interface SimpleRecordsClient {
   current: () => Promise<RecordHandle>
   /**
    * Returns an independently managed record session for the target reference.
-   * The host retains it for the Space connection and disposes it at teardown.
+   * `appId` defaults to `simple.context.applicationId` when omitted.
    */
-  open: (reference: RecordReference) => Promise<RecordHandle>
+  open: (reference: OpenRecordOptions) => Promise<RecordHandle>
 }
 
 export interface CreateRecordsClientOptions {
   capabilities?: RecordFormCapabilities
   currentRecord: () => Promise<RecordHandle>
+  defaultAppId?: string
   graphql: (document: string, variables?: Readonly<Record<string, unknown>>) => Promise<unknown>
   nextRequestId: () => string
   recordsTransport?: SpaceTransport
@@ -368,6 +374,7 @@ export interface CreateRecordsClientOptions {
 export function createRecordsClient({
   capabilities,
   currentRecord,
+  defaultAppId,
   graphql,
   nextRequestId,
   recordsTransport,
@@ -406,7 +413,7 @@ export function createRecordsClient({
     )
   }
 
-  const open = (reference: RecordReference): Promise<RecordHandle> => {
+  const open = (reference: OpenRecordOptions): Promise<RecordHandle> => {
     if (!recordsTransport) {
       return Promise.reject(new SpaceProtocolError({
         code: 'unavailable',
@@ -418,7 +425,7 @@ export function createRecordsClient({
 
     let validated: RecordReference
     try {
-      validated = validateRecordReference(reference)
+      validated = validateRecordReference(reference, defaultAppId)
     }
     catch (error) {
       return Promise.reject(error)
