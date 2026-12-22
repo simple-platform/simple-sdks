@@ -23,6 +23,7 @@
       "types": "./dist/contracts/index.d.ts",
       "import": "./dist/contracts/index.js"
     },
+    "./contracts/record-view-contract-v1.json": "./contracts/record-view-contract-v1.json",
     "./elements": {
       "types": "./dist/elements/index.d.ts",
       "import": "./dist/elements/index.js"
@@ -31,15 +32,22 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
+    "./tokens": {
+      "types": "./dist/tokens/index.d.ts",
+      "import": "./dist/tokens/index.js"
+    },
+    "./tokens.json": "./tokens.json",
     "./theme.css": "./theme.css",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
   "files": [
     "README.md",
+    "contracts",
     "custom-elements.json",
     "dist",
-    "theme.css"
+    "theme.css",
+    "tokens.json"
   ],
   "scripts": {
     "build": "node --eval \"require('node:fs').rmSync('dist', { force: true, recursive: true })\" && tsc -p tsconfig.json",

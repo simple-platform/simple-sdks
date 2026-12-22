@@ -51,7 +51,7 @@ customElements.define('simple-record-view', TestRecordViewElement)
 const contracts = await import(new URL('../dist/contracts/index.js', import.meta.url).href)
 const react = await import(new URL('../dist/react/index.js', import.meta.url).href)
 const { createSimpleClient } = await import(new URL('../../ts/dist/space/core.js', import.meta.url).href)
-const contractCorpus = JSON.parse(readFileSync(new URL('./fixtures/record-view-contract-v1.json', import.meta.url), 'utf8'))
+const contractCorpus = JSON.parse(readFileSync(new URL('../contracts/record-view-contract-v1.json', import.meta.url), 'utf8'))
 
 for (const sample of contractCorpus.cases.filter(sample => sample.target === 'preset' && !sample.name.includes('filter shorthand') && !sample.name.includes('relationship path shorthand'))) {
   test(`portable managed-view contract: ${sample.name}`, () => {
