@@ -176,6 +176,8 @@ test('packs and imports every supported public entry point without private sourc
       './contracts',
       './elements',
       './react',
+      './tokens',
+      './tokens.json',
       './theme.css',
       './package.json',
     ])
@@ -185,7 +187,9 @@ test('packs and imports every supported public entry point without private sourc
       'package/dist/contracts/index.js',
       'package/dist/elements/index.js',
       'package/dist/react/index.js',
+      'package/dist/tokens/index.js',
       'package/dist/runtime.js',
+      'package/tokens.json',
       'package/theme.css',
       'package/custom-elements.json',
     ]) assert.ok(files.includes(file), `${file} must be published`)
@@ -212,6 +216,9 @@ test('packs and imports every supported public entry point without private sourc
     const packedElements = await import(pathToFileURL(join(destination, 'package/dist/elements/index.js')).href)
     const packedReact = await import(pathToFileURL(join(destination, 'package/dist/react/index.js')).href)
     const packedRuntime = await import(pathToFileURL(join(destination, 'package/dist/runtime.js')).href)
+    const packedTokens = await import(pathToFileURL(join(destination, 'package/dist/tokens/index.js')).href)
+    assert.equal(packedTokens.SIMPLE_TOKEN_COUNT, 131)
+    assert.equal(packedTokens.isSimpleTokenName('--simple-duration-fast'), true)
 
     assert.equal('SIMPLE_THEME_CONTRACT_VERSION' in packedContracts, false)
     assert.equal(typeof packedContracts.validateDataGridPreset, 'function')

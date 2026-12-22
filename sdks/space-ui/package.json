@@ -31,6 +31,11 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
     },
+    "./tokens": {
+      "types": "./dist/tokens/index.d.ts",
+      "import": "./dist/tokens/index.js"
+    },
+    "./tokens.json": "./tokens.json",
     "./theme.css": "./theme.css",
     "./package.json": "./package.json"
   },
@@ -39,7 +44,8 @@
     "README.md",
     "custom-elements.json",
     "dist",
-    "theme.css"
+    "theme.css",
+    "tokens.json"
   ],
   "scripts": {
     "build": "node --eval \"require('node:fs').rmSync('dist', { force: true, recursive: true })\" && tsc -p tsconfig.json",
