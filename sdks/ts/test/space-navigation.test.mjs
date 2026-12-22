@@ -229,3 +229,28 @@ test('navigation.params rejects reserved keys and fails cleanly when host did no
     error => error instanceof SpaceProtocolError && error.code === 'unavailable',
   )
 })
+
+test('navigation opens typed task list and task detail destinations', async () => {
+  const { port, simple } = await connectWithHost('https://acme.simple.lcl', { applicationId: 'app-a', kind: 'standalone' })
+
+  simple.navigation.open({ kind: 'task' })
+  simple.navigation.open({ kind: 'task', target: 'new-tab', taskId: 'TSK-42' })
+
+  assert.deepEqual(port.sent.map(m => m.payload), [
+    {
+      destination: { kind: 'task' },
+      target: 'same-tab',
+      url: 'https://acme.simple.lcl/tasks',
+    },
+    {
+      destination: { kind: 'task', taskId: 'TSK-42' },
+      target: 'new-tab',
+      url: 'https://acme.simple.lcl/tasks/TSK-42',
+    },
+  ])
+
+  assert.throws(
+    () => simple.navigation.open({ kind: 'task', taskId: '../bad' }),
+    err => err instanceof SpaceProtocolError && err.code === 'invalid_request',
+  )
+})

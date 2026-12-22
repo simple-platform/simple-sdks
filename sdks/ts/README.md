@@ -349,6 +349,7 @@ simple.navigation.open({ kind: 'record', recordId: 'REC001', tab: 'terms', table
 simple.navigation.open({ kind: 'table', tableName: 'work_order' })
 simple.navigation.open({ kind: 'space', params: { job: 'J-1' }, space: 'time-review', tab: 'pending' })
 simple.navigation.open({ documentId: 'DOC001', kind: 'knowledge' })
+simple.navigation.open({ kind: 'task', taskId: 'TSK001' })
 simple.navigation.open({ kind: 'url', target: 'new-tab', url: 'https://example.com/help' })
 ```
 

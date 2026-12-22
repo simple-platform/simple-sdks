@@ -15,6 +15,8 @@ export function openDestinations(client: SimpleNavigationClient, external: Navig
   client.open({ kind: 'table', tableName: 'work_order' })
   client.open({ kind: 'space', params: { job: 'J-1' }, space: 'time-review', tab: 'pending' })
   client.open({ documentId: 'DOC-1', kind: 'knowledge' })
+  client.open({ kind: 'task' })
+  client.open({ kind: 'task', target: 'new-tab', taskId: 'TSK-1' })
   client.open(external)
   client.open({ kind: 'url', target: 'new-tab', url: 'https://example.com/help' })
 

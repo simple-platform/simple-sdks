@@ -39,6 +39,7 @@ export type {
   NavigationSpaceDestination,
   NavigationTableDestination,
   NavigationTarget,
+  NavigationTaskDestination,
   NavigationUrlDestination,
   OpenRecordOptions,
   RecordErrorSnapshot,

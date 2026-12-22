@@ -53,6 +53,12 @@ export interface NavigationKnowledgeDestination {
   target?: NavigationTarget
 }
 
+export interface NavigationTaskDestination {
+  kind: 'task'
+  target?: NavigationTarget
+  taskId?: string
+}
+
 export interface NavigationUrlDestination {
   kind: 'url'
   target: 'new-tab'
@@ -64,6 +70,7 @@ export type NavigationDestination
     | NavigationRecordDestination
     | NavigationSpaceDestination
     | NavigationTableDestination
+    | NavigationTaskDestination
     | NavigationUrlDestination
 
 export type ResolvedNavigationDestination
@@ -71,6 +78,7 @@ export type ResolvedNavigationDestination
     | { appId: string, kind: 'record', recordId: string, tab?: string, tableName: string }
     | { appId: string, kind: 'space', params?: Record<string, string>, space: string, tab?: string }
     | { appId: string, kind: 'table', tableName: string }
+    | { kind: 'task', taskId?: string }
     | { kind: 'url', url: string }
 
 export interface NavigationRequestPayload {
@@ -170,8 +178,8 @@ export function createNavigationClient(
         throw invalidRequest('Navigation destination must be an object.')
 
       const kind = destination.kind
-      if (kind !== 'record' && kind !== 'table' && kind !== 'space' && kind !== 'knowledge' && kind !== 'url')
-        throw invalidRequest('Navigation destination kind must be "record", "table", "space", "knowledge", or "url".')
+      if (kind !== 'record' && kind !== 'table' && kind !== 'space' && kind !== 'knowledge' && kind !== 'task' && kind !== 'url')
+        throw invalidRequest('Navigation destination kind must be "record", "table", "space", "knowledge", "task", or "url".')
 
       const target = destination.target === undefined ? 'same-tab' : destination.target
       if (target !== 'same-tab' && target !== 'new-tab')
@@ -210,6 +218,19 @@ export function createNavigationClient(
         const url = new URL(`/knowledge/${encodeURIComponent(destination.documentId)}`, hostOrigin).href
         transport.navigate({
           destination: { documentId: destination.documentId, kind: 'knowledge' },
+          target,
+          url,
+        })
+        return
+      }
+
+      if (kind === 'task') {
+        if (destination.taskId !== undefined && !isIdentifier(destination.taskId))
+          throw invalidRequest('Task navigation taskId must be a valid identifier.')
+        const pathname = destination.taskId ? `/tasks/${encodeURIComponent(destination.taskId)}` : '/tasks'
+        const url = new URL(pathname, hostOrigin).href
+        transport.navigate({
+          destination: { kind: 'task', ...(destination.taskId === undefined ? {} : { taskId: destination.taskId }) },
           target,
           url,
         })

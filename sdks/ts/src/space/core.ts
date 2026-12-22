@@ -56,6 +56,7 @@ export type {
   NavigationSpaceDestination,
   NavigationTableDestination,
   NavigationTarget,
+  NavigationTaskDestination,
   NavigationUrlDestination,
   ResolvedNavigationDestination,
   SimpleNavigationClient,
