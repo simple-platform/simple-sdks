@@ -377,13 +377,13 @@ Space APIs yet.
 
 ### Maintaining the shared contract fixtures
 
-`test/fixtures/record-view-contract-v1.json` in this package is the authority;
+`contracts/record-view-contract-v1.json` in this package is the authority;
 the platform keeps a tracked mirror so each repo can run its tests independently.
 Edit the authority, then run these commands from the SDK repo with both checkouts available:
 
 ```sh
-node scripts/sync-record-view-contract.mjs ../simple
-node scripts/sync-record-view-contract.mjs ../simple --check
+node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple
+node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple --check
 ```
 
 Commit both copies together. The corpus covers Board lane paging and numeric summaries.

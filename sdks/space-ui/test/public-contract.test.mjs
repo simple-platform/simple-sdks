@@ -174,6 +174,7 @@ test('packs and imports every supported public entry point without private sourc
     assert.deepEqual(Object.keys(packedPackage.exports), [
       '.',
       './contracts',
+      './contracts/record-view-contract-v1.json',
       './elements',
       './react',
       './tokens',
@@ -189,6 +190,7 @@ test('packs and imports every supported public entry point without private sourc
       'package/dist/react/index.js',
       'package/dist/tokens/index.js',
       'package/dist/runtime.js',
+      'package/contracts/record-view-contract-v1.json',
       'package/tokens.json',
       'package/theme.css',
       'package/custom-elements.json',
@@ -219,6 +221,8 @@ test('packs and imports every supported public entry point without private sourc
     const packedTokens = await import(pathToFileURL(join(destination, 'package/dist/tokens/index.js')).href)
     assert.equal(packedTokens.SIMPLE_TOKEN_COUNT, 131)
     assert.equal(packedTokens.isSimpleTokenName('--simple-duration-fast'), true)
+    const packedContractJson = JSON.parse(await readFile(join(destination, 'package/contracts/record-view-contract-v1.json'), 'utf8'))
+    assert.ok(Array.isArray(packedContractJson.cases) && packedContractJson.cases.length > 0)
 
     assert.equal('SIMPLE_THEME_CONTRACT_VERSION' in packedContracts, false)
     assert.equal(typeof packedContracts.validateDataGridPreset, 'function')
