@@ -1,0 +1,5 @@
+# Protected grading rubric, agent instructions, and release/commit oracles.
+/REVIEW.md @simple-platform/engineering
+/AGENTS.md @simple-platform/engineering
+/.github/ @simple-platform/engineering
+/commitlint.config.cjs @simple-platform/engineering
