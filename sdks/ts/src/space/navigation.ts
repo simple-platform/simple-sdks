@@ -1,5 +1,5 @@
 import type { SpaceProtocolErrorPayload } from './protocol.js'
-import { invalidRequest, isObjectRecord, SpaceProtocolError } from './protocol.js'
+import { invalidRequest, isIdentifier, isObjectRecord, SpaceProtocolError } from './protocol.js'
 
 export const NAVIGATION_PARAMS_PROTOCOL_VERSION = 1 as const
 
@@ -98,15 +98,10 @@ export interface SpaceNavigationTransport {
   subscribeNavigationParams?: (listener: (params: Record<string, string>) => void) => () => void
 }
 
-const IDENTIFIER = /^[\w.-]{1,200}$/
 const PARAM_KEY = /^[\w-]{1,64}$/
 const RESERVED_PARAM_KEYS = new Set(['tab', 'view'])
 const MAX_PARAM_VALUE_LENGTH = 500
 const MAX_PARAMS = 32
-
-function isIdentifier(value: unknown): value is string {
-  return typeof value === 'string' && IDENTIFIER.test(value)
-}
 
 function validateParamEntries(value: unknown): Record<string, string> {
   if (!isObjectRecord(value))

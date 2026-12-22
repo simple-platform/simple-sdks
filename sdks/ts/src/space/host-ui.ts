@@ -1,7 +1,7 @@
 import type { SpaceTransport } from './protocol.js'
 import type { RecordReference } from './record.js'
 import type { JsonObject } from './tasks.js'
-import { invalidRequest, invalidResponse, isNonBlankString, isObjectRecord, PROTOCOL_VERSION, readResponse, SpaceProtocolError } from './protocol.js'
+import { invalidRequest, invalidResponse, isIdentifier, isNonBlankString, isObjectRecord, PROTOCOL_VERSION, readResponse, SpaceProtocolError } from './protocol.js'
 import { isJsonValue } from './tasks.js'
 
 export const HOST_UI_PROTOCOL_VERSION = 1 as const
@@ -48,7 +48,6 @@ export interface SimplePanelClient {
   close: (id?: string) => Promise<boolean>
 }
 
-const identifier = (value: unknown): value is string => typeof value === 'string' && /^[\w.-]{1,200}$/.test(value)
 const MAX_CONFIRM_TITLE = 160
 const MAX_CONFIRM_DESCRIPTION = 1000
 const MAX_CONFIRM_LABEL = 60
@@ -89,7 +88,7 @@ export function validateCreateRecordOptions(
     throw invalidRequest('A new record requires tableName, appId (or context.applicationId), and optional JSON defaults (up to 64 KB).')
 
   const resolvedAppId = value.appId === undefined ? defaultAppId : value.appId
-  if (!identifier(resolvedAppId) || !identifier(value.tableName)
+  if (!isIdentifier(resolvedAppId) || !isIdentifier(value.tableName)
     || (value.defaults !== undefined && (!isObjectRecord(value.defaults) || !isJsonValue(value.defaults) || JSON.stringify(value.defaults).length > 65536))) {
     throw invalidRequest('A new record requires tableName, appId (or context.applicationId), and optional JSON defaults (up to 64 KB).')
   }
@@ -108,7 +107,7 @@ export function validatePanelContent(
     throw invalidRequest('Panel content must name a record or an app-owned Space.')
   if (value.kind === 'record') {
     const resolvedAppId = value.appId === undefined ? defaultAppId : value.appId
-    if (identifier(resolvedAppId) && identifier(value.tableName) && identifier(value.recordId)) {
+    if (isIdentifier(resolvedAppId) && isIdentifier(value.tableName) && isIdentifier(value.recordId)) {
       return {
         appId: resolvedAppId,
         kind: 'record',
@@ -117,7 +116,7 @@ export function validatePanelContent(
       }
     }
   }
-  if (value.kind === 'space' && identifier(value.space))
+  if (value.kind === 'space' && isIdentifier(value.space))
     return { kind: 'space', space: value.space }
   throw invalidRequest('Panel content must name a record or an app-owned Space (by space name).')
 }
@@ -150,14 +149,14 @@ export function createHostUiClients(
     createRecord: {
       open: async (options) => {
         const result = await request<RecordReference | null>('ui.createRecord.open', validateCreateRecordOptions(options, defaultAppId))
-        if (result !== null && (!isObjectRecord(result) || !identifier(result.appId) || !identifier(result.tableName) || !identifier(result.recordId)))
+        if (result !== null && (!isObjectRecord(result) || !isIdentifier(result.appId) || !isIdentifier(result.tableName) || !isIdentifier(result.recordId)))
           throw invalidResponse('The create-record result is malformed.')
         return result
       },
     },
     panel: {
       close: async (id?: string) => {
-        if (id !== undefined && !identifier(id))
+        if (id !== undefined && !isIdentifier(id))
           throw invalidRequest('Panel id must be a non-empty identifier.')
         const result = await request<boolean>('ui.panel.close', id ? { id } : {})
         if (typeof result !== 'boolean')
@@ -166,7 +165,7 @@ export function createHostUiClients(
       },
       open: async (content) => {
         const result = await request<{ closed: true, id: string }>('ui.panel.open', validatePanelContent(content, defaultAppId))
-        if (!isObjectRecord(result) || result.closed !== true || !identifier(result.id))
+        if (!isObjectRecord(result) || result.closed !== true || !isIdentifier(result.id))
           throw invalidResponse('The panel result is malformed.')
         return result
       },
