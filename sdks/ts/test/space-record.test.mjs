@@ -268,7 +268,7 @@ test('keeps data available outside a record Space and explains why record access
     () => simple.ui.header.actions.set([]),
     error => error instanceof SpaceProtocolError
       && error.code === 'unavailable'
-      && error.message === 'Header actions are available only when this Space is configured as a record view.',
+      && error.message === 'The header-action bridge is unavailable for this Space.',
   )
 })
 
@@ -279,7 +279,7 @@ test('requires a negotiated header bridge and validates declarative header actio
     () => simple.ui.header.actions.set([]),
     error => error instanceof SpaceProtocolError
       && error.code === 'unavailable'
-      && error.message === 'The header-action bridge is unavailable for this record Space.',
+      && error.message === 'The header-action bridge is unavailable for this Space.',
   )
 
   const published = []
@@ -324,17 +324,19 @@ test('shows platform toasts in any Space through the negotiated host bridge', ()
   })
   simple.ui.toast.show({ description: 'Saved.' })
   simple.ui.toast.show({ title: 'Could not save', variant: 'destructive' })
+  simple.ui.toast.show({ title: 'Published', variant: 'success' })
   simple.ui.toast.show({ action: () => {}, description: 'Rich content is not forwarded.' })
 
   assert.deepEqual(shown, [
     { description: 'Saved.' },
     { title: 'Could not save', variant: 'destructive' },
+    { title: 'Published', variant: 'success' },
     { description: 'Rich content is not forwarded.' },
   ])
   assert.throws(() => simple.ui.toast.show({}), /requires a title or description/)
   assert.throws(() => simple.ui.toast.show({ description: 'Saved.', title: ' ' }), /Toast title must be/)
   assert.throws(() => simple.ui.toast.show({ description: 42 }), /Toast description must be/)
-  assert.throws(() => simple.ui.toast.show({ description: 'Saved.', variant: 'success' }), /Unsupported toast variant/)
+  assert.throws(() => simple.ui.toast.show({ description: 'Saved.', variant: 'warning' }), /Unsupported toast variant/)
   assert.throws(() => simple.ui.toast.show({ title: 'x'.repeat(161) }), /at most 160 characters/)
   assert.throws(() => simple.ui.toast.show({ description: 'x'.repeat(1001) }), /at most 1000 characters/)
 })

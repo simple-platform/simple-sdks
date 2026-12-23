@@ -8,6 +8,10 @@ class FakePort {
   onmessage = null
   sent = []
 
+  emit(data) {
+    this.onmessage?.({ data })
+  }
+
   postMessage(message) {
     this.sent.push(message)
   }
@@ -58,7 +62,12 @@ function replaceGlobal(name, value) {
   }
 }
 
-async function connectWithHost(origin = 'https://acme.simple.lcl', context = { applicationId: 'app-a', kind: 'record', recordId: 'rec-1', tableName: 'contacts' }) {
+async function connectWithHost(
+  origin = 'https://acme.simple.lcl',
+  context = { applicationId: 'app-a', kind: 'record', recordId: 'rec-1', tableName: 'contacts' },
+  protocols = { params: 1 },
+  params = undefined,
+) {
   const port = new FakePort()
   const spaceWindow = new FakeSpaceWindow()
   const restoreWindow = replaceGlobal('window', spaceWindow)
@@ -66,7 +75,7 @@ async function connectWithHost(origin = 'https://acme.simple.lcl', context = { a
   try {
     const connection = connect({ targetOrigin: origin })
     spaceWindow.dispatchMessage({
-      data: { context, type: 'INIT_RPC' },
+      data: { context, params, protocols, type: 'INIT_RPC' },
       origin,
       ports: [port],
     })
@@ -77,151 +86,171 @@ async function connectWithHost(origin = 'https://acme.simple.lcl', context = { a
   }
 }
 
-test('navigation sends each target to the host unchanged', async () => {
-  const { port, simple } = await connectWithHost()
+test('navigation opens typed record, table, space, knowledge, and url destinations with default appId', async () => {
+  const { port, simple } = await connectWithHost('https://acme.simple.lcl', { applicationId: 'app-a', kind: 'standalone' })
 
-  simple.navigation.open({ path: '/om/app-a/contacts/rec-2', target: 'same-tab' })
-  simple.navigation.open({ path: '/om/app-a/contacts/rec-2', target: 'new-tab' })
+  simple.navigation.open({ kind: 'record', recordId: 'rec-2', tab: 'terms', tableName: 'contacts' })
+  simple.navigation.open({ appId: 'app-b', kind: 'table', tableName: 'orders', target: 'new-tab' })
+  simple.navigation.open({ kind: 'space', params: { job: 'J-1' }, space: 'time-review', tab: 'pending' })
+  simple.navigation.open({ documentId: 'DOC-9', kind: 'knowledge' })
+  simple.navigation.open({ kind: 'url', target: 'new-tab', url: 'https://docs.example.com/guide?topic=a#part-2' })
 
   assert.deepEqual(port.sent, [
-    { payload: { target: 'same-tab', url: 'https://acme.simple.lcl/om/app-a/contacts/rec-2' }, type: 'NAVIGATE_REQUEST' },
-    { payload: { target: 'new-tab', url: 'https://acme.simple.lcl/om/app-a/contacts/rec-2' }, type: 'NAVIGATE_REQUEST' },
+    {
+      payload: {
+        destination: { appId: 'app-a', kind: 'record', recordId: 'rec-2', tab: 'terms', tableName: 'contacts' },
+        target: 'same-tab',
+        url: 'https://acme.simple.lcl/om/app-a/contacts/rec-2?tab=terms',
+      },
+      type: 'NAVIGATE_REQUEST',
+    },
+    {
+      payload: {
+        destination: { appId: 'app-b', kind: 'table', tableName: 'orders' },
+        target: 'new-tab',
+        url: 'https://acme.simple.lcl/om/app-b/orders',
+      },
+      type: 'NAVIGATE_REQUEST',
+    },
+    {
+      payload: {
+        destination: { appId: 'app-a', kind: 'space', params: { job: 'J-1' }, space: 'time-review', tab: 'pending' },
+        target: 'same-tab',
+      },
+      type: 'NAVIGATE_REQUEST',
+    },
+    {
+      payload: {
+        destination: { documentId: 'DOC-9', kind: 'knowledge' },
+        target: 'same-tab',
+        url: 'https://acme.simple.lcl/knowledge/DOC-9',
+      },
+      type: 'NAVIGATE_REQUEST',
+    },
+    {
+      payload: {
+        destination: { kind: 'url', url: 'https://docs.example.com/guide?topic=a#part-2' },
+        target: 'new-tab',
+        url: 'https://docs.example.com/guide?topic=a#part-2',
+      },
+      type: 'NAVIGATE_REQUEST',
+    },
   ])
 })
 
-test('navigation defaults to same-tab and works in a standalone Space', async () => {
-  const { port, simple } = await connectWithHost('https://acme.simple.lcl', { kind: 'standalone' })
-
-  const result = simple.navigation.open({ path: '/tasks/task-123' })
-
-  assert.equal(result, undefined)
-  assert.deepEqual(port.sent, [
-    { payload: { target: 'same-tab', url: 'https://acme.simple.lcl/tasks/task-123' }, type: 'NAVIGATE_REQUEST' },
-  ])
-})
-
-test('navigation rejects invalid paths and targets with invalid_request', async () => {
+test('navigation rejects legacy path options, invalid destinations, and invalid targets', async () => {
   const { port, simple } = await connectWithHost()
 
-  for (const path of [undefined, null, 12, '', 'tasks/task-123', '//evil.example/path', '/\\evil.example/path', '/\t/evil.example/path', '/\n/evil.example/path']) {
+  for (const invalid of [
+    null,
+    {},
+    { path: '/om/app-a/contacts/rec-2' },
+    { kind: 'unknown' },
+    { kind: 'record', recordId: '', tableName: 'contacts' },
+    { kind: 'table', tableName: 'bad table' },
+    { kind: 'space', space: 'bad/space' },
+    { documentId: '', kind: 'knowledge' },
+    { kind: 'record', recordId: 'rec-2', tableName: 'contacts', target: '_blank' },
+    { kind: 'url', target: 'same-tab', url: 'https://docs.example.com/guide' },
+    { kind: 'url', url: 'https://docs.example.com/guide' },
+    { kind: 'url', target: 'new-tab', url: 'http://docs.example.com/guide' },
+    { kind: 'url', target: 'new-tab', url: 'javascript:alert(1)' },
+    { kind: 'url', target: 'new-tab', url: 'https://user:secret@docs.example.com/guide' },
+  ]) {
     assert.throws(
-      () => simple.navigation.open({ path }),
+      () => simple.navigation.open(invalid),
       error => error instanceof SpaceProtocolError && error.code === 'invalid_request',
-      `expected path ${String(path)} to be refused`,
-    )
-  }
-
-  for (const target of ['_self', '_blank', 'new-window', '_top', '_parent', '', null, 1]) {
-    assert.throws(
-      () => simple.navigation.open({ path: '/tasks/task-123', target }),
-      error => error instanceof SpaceProtocolError && error.code === 'invalid_request',
-      `expected target ${String(target)} to be refused`,
+      `expected ${JSON.stringify(invalid)} to be refused`,
     )
   }
 
   assert.equal(port.sent.length, 0)
-})
-
-test('navigation accepts a path holding a colon, since it cannot leave the host', async () => {
-  const { port, simple } = await connectWithHost()
-
-  simple.navigation.open({ path: '/tasks/task-123?at=a:b' })
-
-  assert.deepEqual(port.sent, [
-    { payload: { target: 'same-tab', url: 'https://acme.simple.lcl/tasks/task-123?at=a:b' }, type: 'NAVIGATE_REQUEST' },
-  ])
 })
 
 test('navigation is unavailable when the connected host origin is not HTTPS', async () => {
   const { port, simple } = await connectWithHost('http://acme.simple.lcl')
 
   assert.throws(
-    () => simple.navigation.open({ path: '/om/app-a/contacts/rec-2' }),
+    () => simple.navigation.open({ kind: 'record', recordId: 'rec-2', tableName: 'contacts' }),
     error => error instanceof SpaceProtocolError && error.code === 'unavailable',
   )
   assert.equal(port.sent.length, 0)
 })
 
-test('navigation returns immediately without awaiting a host response', async () => {
-  const { port, simple } = await connectWithHost()
+test('navigation.params initializes from INIT_RPC, updates URL params, and notifies subscribers on host popstate changes', async () => {
+  const { port, simple } = await connectWithHost(
+    'https://acme.simple.lcl',
+    { applicationId: 'app-a', kind: 'standalone' },
+    { params: 1 },
+    { job: 'J-1', tab: 'ignored-reserved' },
+  )
 
-  const result = simple.navigation.open({ path: '/tasks/task-123', target: 'new-tab' })
+  assert.deepEqual(simple.navigation.params.get(), { job: 'J-1' })
 
-  assert.equal(result, undefined)
-  assert.equal(port.sent.length, 1)
-  assert.deepEqual(port.sent[0], {
-    payload: { target: 'new-tab', url: 'https://acme.simple.lcl/tasks/task-123' },
-    type: 'NAVIGATE_REQUEST',
-  })
-})
+  const seen = []
+  const unsubscribe = simple.navigation.params.subscribe(next => seen.push(next))
 
-test('navigation opens an outside HTTPS url in a new tab', async () => {
-  const { port, simple } = await connectWithHost()
+  simple.navigation.params.set({ filter: 'open' })
+  simple.navigation.params.set({ job: null }, { replace: true })
 
-  const result = simple.navigation.open({ target: 'new-tab', url: 'https://docs.example.com/guide?topic=a#part-2' })
-
-  assert.equal(result, undefined)
+  assert.deepEqual(simple.navigation.params.get(), { filter: 'open' })
   assert.deepEqual(port.sent, [
-    { payload: { target: 'new-tab', url: 'https://docs.example.com/guide?topic=a#part-2' }, type: 'NAVIGATE_REQUEST' },
+    { params: { filter: 'open', job: 'J-1' }, replace: false, type: 'SPACE_NAVIGATION_PARAMS_SET' },
+    { params: { filter: 'open' }, replace: true, type: 'SPACE_NAVIGATION_PARAMS_SET' },
   ])
+
+  // Host notifies after browser Back / native swipe-back without remounting iframe
+  port.emit({ params: { job: 'J-1' }, type: 'SPACE_NAVIGATION_PARAMS_CHANGED' })
+  assert.deepEqual(simple.navigation.params.get(), { job: 'J-1' })
+  assert.deepEqual(seen, [
+    { filter: 'open', job: 'J-1' },
+    { filter: 'open' },
+    { job: 'J-1' },
+  ])
+
+  unsubscribe()
+  port.emit({ params: { filter: 'closed' }, type: 'SPACE_NAVIGATION_PARAMS_CHANGED' })
+  assert.equal(seen.length, 3)
 })
 
-test('navigation refuses a url outside a new tab, without posting', async () => {
-  const { port, simple } = await connectWithHost()
+test('navigation.params rejects reserved keys and fails cleanly when host did not negotiate params protocol', async () => {
+  const { simple } = await connectWithHost('https://acme.simple.lcl', { applicationId: 'app-a', kind: 'standalone' }, { params: 1 })
 
-  for (const target of ['same-tab', undefined]) {
+  for (const patch of [{ tab: 'overview' }, { view: 'default' }, { 'bad key': 'x' }]) {
     assert.throws(
-      () => simple.navigation.open({ target, url: 'https://docs.example.com/guide' }),
-      error => error instanceof SpaceProtocolError && error.code === 'invalid_request' && /new tab/.test(error.message),
-      `expected target ${String(target)} to be refused for a url`,
+      () => simple.navigation.params.set(patch),
+      error => error instanceof SpaceProtocolError && error.code === 'invalid_request',
     )
   }
 
-  assert.equal(port.sent.length, 0)
+  const { simple: legacyHost } = await connectWithHost('https://acme.simple.lcl', { applicationId: 'app-a', kind: 'standalone' }, {})
+  assert.throws(
+    () => legacyHost.navigation.params.set({ filter: 'open' }),
+    error => error instanceof SpaceProtocolError && error.code === 'unavailable',
+  )
 })
 
-test('navigation refuses a url that is not an absolute HTTPS address, without posting', async () => {
-  const { port, simple } = await connectWithHost()
+test('navigation opens typed task list and task detail destinations', async () => {
+  const { port, simple } = await connectWithHost('https://acme.simple.lcl', { applicationId: 'app-a', kind: 'standalone' })
 
-  for (const url of ['http://docs.example.com/guide', 'ftp://docs.example.com/guide', 'javascript:alert(1)', 'data:text/html,hi', '/tasks/task-123', '//docs.example.com/guide', 'docs.example.com/guide', '', 12, null]) {
-    assert.throws(
-      () => simple.navigation.open({ target: 'new-tab', url }),
-      error => error instanceof SpaceProtocolError && error.code === 'invalid_request' && /HTTPS/.test(error.message),
-      `expected url ${String(url)} to be refused`,
-    )
-  }
+  simple.navigation.open({ kind: 'task' })
+  simple.navigation.open({ kind: 'task', target: 'new-tab', taskId: 'TSK-42' })
 
-  assert.equal(port.sent.length, 0)
-})
+  assert.deepEqual(port.sent.map(m => m.payload), [
+    {
+      destination: { kind: 'task' },
+      target: 'same-tab',
+      url: 'https://acme.simple.lcl/tasks',
+    },
+    {
+      destination: { kind: 'task', taskId: 'TSK-42' },
+      target: 'new-tab',
+      url: 'https://acme.simple.lcl/tasks/TSK-42',
+    },
+  ])
 
-test('navigation refuses a url carrying a username or a password, without posting', async () => {
-  const { port, simple } = await connectWithHost()
-
-  for (const url of ['https://user:secret@docs.example.com/guide', 'https://user@docs.example.com/guide', 'https://:secret@docs.example.com/guide']) {
-    assert.throws(
-      () => simple.navigation.open({ target: 'new-tab', url }),
-      error => error instanceof SpaceProtocolError && error.code === 'invalid_request' && /username or a password/.test(error.message),
-      `expected url ${url} to be refused`,
-    )
-  }
-
-  assert.equal(port.sent.length, 0)
-})
-
-test('navigation refuses both a path and a url, or neither, without posting', async () => {
-  const { port, simple } = await connectWithHost()
-
-  for (const options of [
-    { path: '/tasks/task-123', target: 'new-tab', url: 'https://docs.example.com/guide' },
-    { target: 'new-tab' },
-    {},
-  ]) {
-    assert.throws(
-      () => simple.navigation.open(options),
-      error => error instanceof SpaceProtocolError && error.code === 'invalid_request' && /either a path or a url/.test(error.message),
-      `expected ${JSON.stringify(options)} to be refused`,
-    )
-  }
-
-  assert.equal(port.sent.length, 0)
+  assert.throws(
+    () => simple.navigation.open({ kind: 'task', taskId: '../bad' }),
+    err => err instanceof SpaceProtocolError && err.code === 'invalid_request',
+  )
 })

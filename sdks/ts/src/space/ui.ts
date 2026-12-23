@@ -28,7 +28,7 @@ export type {
 export type HeaderActionType = 'destructive' | 'outline' | 'primary' | 'secondary'
 
 /**
- * A platform-rendered action supplied by a mounted Record Space.
+ * A platform-rendered action supplied by a mounted Space (record or standalone).
  *
  * The callback stays in the Space. The host receives only presentation state
  * and asks the Space to invoke the callback when its button is clicked.
@@ -55,7 +55,7 @@ export interface SpaceHeaderTransport {
   setActions: (actions: readonly HeaderAction[]) => void
 }
 
-export type SpaceToastVariant = 'default' | 'destructive'
+export type SpaceToastVariant = 'default' | 'destructive' | 'success'
 
 export type SpaceToastOptions = {
   variant?: SpaceToastVariant
@@ -126,7 +126,7 @@ export function validateSpaceToastOptions(options: SpaceToastOptions): SpaceToas
   if (candidate.title === undefined && candidate.description === undefined)
     throw new TypeError('A toast requires a title or description.')
 
-  if (candidate.variant !== undefined && candidate.variant !== 'default' && candidate.variant !== 'destructive')
+  if (candidate.variant !== undefined && candidate.variant !== 'default' && candidate.variant !== 'destructive' && candidate.variant !== 'success')
     throw new TypeError(`Unsupported toast variant: ${String(candidate.variant)}`)
 
   return {
@@ -137,23 +137,15 @@ export function validateSpaceToastOptions(options: SpaceToastOptions): SpaceToas
 }
 
 export function createHeaderClient(
-  isRecordSpace: boolean,
   headerTransport?: SpaceHeaderTransport,
 ): SimpleHeaderClient {
   return {
     actions: {
       set(actions) {
-        if (!isRecordSpace) {
-          throw new SpaceProtocolError({
-            code: 'unavailable',
-            message: 'Header actions are available only when this Space is configured as a record view.',
-          })
-        }
-
         if (!headerTransport) {
           throw new SpaceProtocolError({
             code: 'unavailable',
-            message: 'The header-action bridge is unavailable for this record Space.',
+            message: 'The header-action bridge is unavailable for this Space.',
           })
         }
 

@@ -152,3 +152,9 @@ export function isNonBlankString(value: unknown): value is string {
 export function isNonNegativeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0
 }
+
+const IDENTIFIER = /^[\w.-]{1,200}$/
+
+export function isIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && IDENTIFIER.test(value)
+}

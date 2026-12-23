@@ -652,7 +652,7 @@ test('opens records as a same-tab platform page by default on narrow screens', a
   const client = createMockClient({
     hostOrigin: 'https://acme.simple.lcl',
     navigationTransport: {
-      navigate: (url, target) => navigations.push({ target, url }),
+      navigate: payload => navigations.push(payload),
     },
   })
   const container = createConnectedContainer()
@@ -671,6 +671,7 @@ test('opens records as a same-tab platform page by default on narrow screens', a
     })
 
     assert.deepEqual(navigations, [{
+      destination: { appId: 'acme.crm', kind: 'record', recordId: 'rec-1', tableName: 'ticket' },
       target: 'same-tab',
       url: 'https://acme.simple.lcl/om/acme.crm/ticket/rec-1',
     }])

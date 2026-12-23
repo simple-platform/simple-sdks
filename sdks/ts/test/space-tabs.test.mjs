@@ -75,29 +75,22 @@ function refuse(error) {
   })
 }
 
-test('tabs fail with structured unavailable errors when context is standalone or capability not negotiated', async () => {
+test('tabs work in standalone Spaces when negotiated and fail with unavailable when not negotiated', async () => {
   assert.equal(TABS_PROTOCOL_VERSION, 1)
   const transport = createTransport(succeed({ selectedTabId: 'overview' }))
 
-  // Standalone context with transport provided
+  // Standalone context with transport provided works just like record Spaces
   const standalone = createSimpleClient({
-    context: { kind: 'standalone' },
+    context: { applicationId: 'app-a', kind: 'standalone' },
     tabsTransport: transport,
   })
-  assert.equal(typeof standalone.ui.tabs.set, 'function')
-  assert.equal(typeof standalone.ui.tabs.select, 'function')
-  await assert.rejects(
-    () => standalone.ui.tabs.set({ onChange: () => {}, tabs: [{ id: 'overview', title: 'Overview' }] }),
-    error => isProtocolError('unavailable')(error)
-      && error.message === 'Tabs are available only when this Space is configured as a record view.',
+  assert.deepEqual(
+    await standalone.ui.tabs.set({ onChange: () => {}, tabs: [{ id: 'overview', title: 'Overview' }] }),
+    { selectedTabId: 'overview' },
   )
-  await assert.rejects(
-    () => standalone.ui.tabs.select('overview'),
-    error => isProtocolError('unavailable')(error)
-      && error.message === 'Tabs are available only when this Space is configured as a record view.',
-  )
+  assert.equal(transport.requests.length, 1)
 
-  // Record context without tabsTransport
+  // Context without tabsTransport rejects cleanly
   const noCapability = createSimpleClient({
     context: recordContext,
   })
@@ -106,15 +99,13 @@ test('tabs fail with structured unavailable errors when context is standalone or
   await assert.rejects(
     () => noCapability.ui.tabs.set({ onChange: () => {}, tabs: [{ id: 'overview', title: 'Overview' }] }),
     error => isProtocolError('unavailable')(error)
-      && error.message === 'The tabs bridge is unavailable for this record Space.',
+      && error.message === 'The tabs bridge is unavailable for this Space.',
   )
   await assert.rejects(
     () => noCapability.ui.tabs.select('overview'),
     error => isProtocolError('unavailable')(error)
-      && error.message === 'The tabs bridge is unavailable for this record Space.',
+      && error.message === 'The tabs bridge is unavailable for this Space.',
   )
-
-  assert.equal(transport.requests.length, 0)
 })
 
 test('validates tab input options and individual fields before sending', async () => {

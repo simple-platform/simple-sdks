@@ -162,7 +162,6 @@ export function validateTabs(options: SetTabsOptions): {
 }
 
 export function createTabsClient(
-  isRecordSpace: boolean,
   tabsTransport?: SpaceTabsTransport,
   nextRequestId: () => string = () => `space-tabs-${Math.random().toString(36).slice(2)}`,
 ): SimpleTabsClient {
@@ -182,7 +181,6 @@ export function createTabsClient(
         }
       }
       catch (error) {
-        // Callback errors must not break transport/event delivery
         reportOnChangeError(error)
       }
     }
@@ -199,12 +197,9 @@ export function createTabsClient(
     if (typeof registrationRequestId !== 'string' || typeof selectedTabId !== 'string')
       return
 
-    // "drop events from old registrations immediately after a newer set begins"
-    // "Ignore events for superseded registration IDs."
     if (registrationRequestId !== pendingRegistrationRequestId)
       return
 
-    // "only commit selected state for the latest acknowledged registration"
     if (!hasRegistered || registrationRequestId !== committedRegistrationRequestId)
       return
 
@@ -224,17 +219,10 @@ export function createTabsClient(
 
   return {
     async select(tabId: string): Promise<void> {
-      if (!isRecordSpace) {
-        throw new SpaceProtocolError({
-          code: 'unavailable',
-          message: 'Tabs are available only when this Space is configured as a record view.',
-        })
-      }
-
       if (!tabsTransport) {
         throw new SpaceProtocolError({
           code: 'unavailable',
-          message: 'The tabs bridge is unavailable for this record Space.',
+          message: 'The tabs bridge is unavailable for this Space.',
         })
       }
 
@@ -259,8 +247,6 @@ export function createTabsClient(
 
       const response = await requestWithin<TabsSelectResult>(tabsTransport, request, DEFAULT_TABS_TIMEOUT_MS)
 
-      // A newer set makes this command obsolete. Ignore its late host response,
-      // including an error for the registration the host has already replaced.
       if (!hasRegistered || committedRegistrationRequestId !== request.payload.registrationRequestId)
         return
 
@@ -269,7 +255,6 @@ export function createTabsClient(
       if (!isObjectRecord(result) || result.selectedTabId !== tabId)
         throw invalidResponse('The host tabs selection response is malformed or did not match the requested tab.')
 
-      // Ignore if superseded while request was in-flight
       if (committedRegistrationRequestId !== request.payload.registrationRequestId)
         return
 
@@ -280,24 +265,16 @@ export function createTabsClient(
     },
 
     async set(options: SetTabsOptions): Promise<{ selectedTabId: string | null }> {
-      if (!isRecordSpace) {
-        throw new SpaceProtocolError({
-          code: 'unavailable',
-          message: 'Tabs are available only when this Space is configured as a record view.',
-        })
-      }
-
       if (!tabsTransport) {
         throw new SpaceProtocolError({
           code: 'unavailable',
-          message: 'The tabs bridge is unavailable for this record Space.',
+          message: 'The tabs bridge is unavailable for this Space.',
         })
       }
 
       const { onChange, tabs: wireTabs } = validateTabs(options)
       const registrationRequestId = nextRequestId()
 
-      // On every valid set start, supersede and clear client active registration state immediately
       pendingRegistrationRequestId = registrationRequestId
       currentOnChange = onChange
       hasRegistered = false
@@ -332,18 +309,14 @@ export function createTabsClient(
         }
       }
       catch (error) {
-        // Replacing a registration supersedes its in-flight request. Ignore a
-        // late host or transport error from that obsolete registration.
         if (registrationRequestId !== pendingRegistrationRequestId)
           return { selectedTabId: null }
         throw error
       }
 
-      // "Ignore a late response from an older set."
       if (registrationRequestId !== pendingRegistrationRequestId)
         return { selectedTabId }
 
-      // "only commit selected state for the latest acknowledged registration"
       const tabMap = new Map<string, WireTab>()
       for (const t of wireTabs)
         tabMap.set(t.id, t)
