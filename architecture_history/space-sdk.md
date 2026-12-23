@@ -1155,3 +1155,14 @@ The October 14 browser correction hosted the Space page in a clipped platform su
 
 - **Decision:** Remove the old create-record alias in the normal SDK minor lane; release the UI Kit with a feature commit. A `feat(sdk-ui)` release commit bumps both packages when it changes both package paths. Raise the UI Kit SDK floor to `^4.4.0` (since `4.2.0`–`4.3.0` shipped earlier) because it reads negotiated host UI (`hostUiAvailable`) and `navigationAvailable` from the private managed UI bridge before showing New or attaching default record-open handlers.
 - **Reason:** The reviewed `simple-apps` and `client-bnv` consumers have no remaining old API calls. No external callers are in scope, so this removal does not need a major SDK release.
+
+### 2026-12-22 — Space SDK vNext: uniform `applicationId`, typed `navigation`, URL-synced `params`, standalone UI chrome, and host `confirm`
+
+- **Decision:** Introduce Space SDK vNext contracts across `@simpleplatform/sdk/space` and `@simpleplatform/ui-kit` with zero backwards-compatibility shims:
+  - Include `applicationId: string` on standalone `SpaceContext` (matching record context), and make `appId?: string` optional on `records.open`, `ui.createRecord.open`, `ui.panel.open`, and `navigation.open` (defaulting to `context.applicationId`).
+  - Unlock `simple.ui.header.actions` and `simple.ui.tabs` for standalone Spaces (removing the record-only gate while keeping `simple.records.current()` record-context-only).
+  - Replace `simple.navigation.open({ path })` with a single typed destination union (`record`, `table`, `space`, `knowledge`, `task`, `url`) and add URL-synced `simple.navigation.params` (`get`, `set`, `subscribe`) without remounting the Space iframe.
+  - Remove legacy `spaceId` from `simple.ui.panel.open`: Space panels accept `{ kind: 'space', space: string }` (resolved by app-owned Space name).
+  - Add `simple.ui.confirm.open({ title, description?, confirmLabel?, cancelLabel?, variant? }) => Promise<boolean>` and `success` to `SpaceToastVariant`.
+- **Reason:** Aligns Space capabilities across desktop and mobile adaptive shells so Spaces author zero mobile-specific chrome, avoid raw platform URL path coupling, and get native browser/OS back-stack and deep-link support via URL-synced params.
+- **Supersedes:** the 2026-10-07 / 2026-11-29 raw `path` navigation contract and the record-only restriction on `ui.header.actions` and `ui.tabs`.
