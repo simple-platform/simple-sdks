@@ -21,15 +21,11 @@ released with an explicit support policy.
 pnpm add @simpleplatform/ui-kit @simpleplatform/sdk
 ```
 
-Managed views require the SDK's private managed-view bridge and GraphQL
-`RecordWhere` type. The peer and scaffold requirement is
-`@simpleplatform/sdk@^4.4.0` (or `^5.0.0`); 4.0.0 shipped the compatible base
-bridge, 4.1.0 added `RecordWhere`, and 4.4.0 adds the negotiated host UI
-capability managed views use to show New and default record-open controls only
-when available. SDK 3.2.0 was never released, SDK 3.1.0 lacks the bridge, and
-4.2.0–4.3.0 shipped prior to adding `hostUiAvailable`. Publish the compatible SDK before the UI Kit;
-the release check verifies the bridge and negotiated capability. For local review,
-use matching SDK/UI Kit feature builds. React bridges support React 18.3 or 19.
+Managed views require `@simpleplatform/sdk@^5.0.0`. On a narrow screen they
+open a record with the typed `navigation.open({ kind: 'record' })`, which SDK 5
+introduces. Publish the compatible SDK before the UI Kit; the release check verifies
+the bridge and negotiated capability. For local review, use matching SDK/UI Kit
+feature builds. React bridges support React 18.3 or 19.
 The `0.0.0` peer exception supports linked workspace builds and does not prove
 registry compatibility.
 
@@ -52,7 +48,7 @@ by itself.
 | `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                            |
 | `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts        |
 
-Peer dependencies: `react >=18.3.0 <20` (React 18.3 and React 19) and `@simpleplatform/sdk ^4.4.0 || ^5.0.0`.
+Peer dependencies: `react >=18.3.0 <20` (React 18.3 and React 19) and `@simpleplatform/sdk ^5.0.0`.
 
 ## Current component: StatusBadge
 
