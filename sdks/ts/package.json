@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Simple Platform Typescript SDK",
   "license": "Apache-2.0",
-  "homepage": "https://docs.simple.dev",
+  "homepage": "https://simple.dev/docs",
   "repository": {
     "type": "git",
     "url": "https://github.com/simple-platform/simple-sdks.git",

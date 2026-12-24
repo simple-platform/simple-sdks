@@ -37,6 +37,23 @@ Releases are tagged `v<version>-kit`. The package is below 1.0: a breaking
 change raises the minor, and the default range `^0.1.0` never moves onto `0.2`
 by itself.
 
+## Subpath exports and design tokens
+
+`@simpleplatform/ui-kit` exposes explicit subpath entries in `package.json`:
+
+| Subpath                                                         | Contents                                                                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                           |
+| `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `DataGrid`, `Board`) |
+| `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                   |
+| `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                  |
+| `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                         |
+| `@simpleplatform/ui-kit/tokens`                                 | TypeScript constants for the 131 canonical `--simple-*` theme tokens                           |
+| `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                            |
+| `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts        |
+
+Peer dependencies: `react >=18.3.0 <20` (React 18.3 and React 19) and `@simpleplatform/sdk ^4.4.0 || ^5.0.0`.
+
 ## Current component: StatusBadge
 
 Load the stylesheet as described in [Loading the stylesheet](#loading-the-stylesheet)
@@ -613,8 +630,10 @@ Use `record.update()` and `record.submit()` for the route record. Do not use
 
 ## Customize the Record Space header
 
-A Record Space can replace persisted System **View Actions** in the platform
-header while it is mounted.
+Both Record Spaces and Standalone Spaces can declare main actions in the platform
+header while mounted (in a Record Space, this replaces persisted System **View Actions**
+and the default `Update` button; in a Standalone Space, actions appear in an opt-in
+desktop top bar and slot into the host `MobileTopBar` and overflow Action Sheet on mobile).
 
 ```ts
 simple.ui.header.actions.set([
@@ -694,6 +713,7 @@ simple.ui.header.actions.set([
       simple.ui.toast.show({
         description: 'The record was updated successfully.',
         title: 'Record updated',
+        variant: 'success',
       })
       await startCall()
     },
@@ -712,7 +732,7 @@ source of detailed validation guidance.
 
 ## Record Space tabs
 
-A Record Space can declare tabs in the platform header:
+Both Record Spaces and Standalone Spaces can declare platform-rendered `?tab=` tabs when negotiated by the host:
 
 ```tsx
 import { useEffect, useState } from 'react'
@@ -770,7 +790,7 @@ the `onChange` callback once, deduplicating the response and event.
 ## Multiple records
 
 `simple.records.current()` returns the route-owned primary record;
-`simple.records.open({ appId, tableName, recordId })` opens an independently
+`simple.records.open({ tableName, recordId, appId? })` (`appId` defaults to `simple.context.applicationId`) opens an independently
 authorized session for another record. Opened sessions live until the Space
 connection ends. Each handle submits independently; the SDK does not provide an
 atomic multi-record transaction or infer save order from the forms on screen.

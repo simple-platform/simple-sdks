@@ -42,7 +42,7 @@ description = "Simple Platform Rust SDK"
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/simple-platform/simple-sdks"
-homepage = "https://docs.simple.dev"
+homepage = "https://simple.dev/docs"
 documentation = "https://docs.rs/simpleplatform-sdk"
 
 # The same keywords sdks/ts publishes, with `rust` where it says `ts`.

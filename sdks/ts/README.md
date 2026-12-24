@@ -335,8 +335,8 @@ Programmatic selection uses `ui.tabs.select`, sending `{ registrationRequestId, 
 Selecting the already-active tab resolves immediately without wire traffic.
 Selecting an inactive declared tab resolves after host acknowledgement and reaches
 the `onChange` callback once, deduplicating the response and event. Both methods fail
-with structured `SpaceProtocolError` code `'unavailable'` outside a record Space or
-when the tabs capability was not negotiated.
+with structured `SpaceProtocolError` code `'unavailable'` when the tabs capability
+was not negotiated by the host.
 
 ### Typed platform navigation and URL-synced params
 
@@ -392,7 +392,7 @@ switch (simple.context.kind) {
 }
 ```
 
-The two context forms are `{ kind: 'standalone', user?, tenant? }` and
+The two context forms are `{ kind: 'standalone', applicationId, user?, tenant? }` and
 `{ kind: 'record', applicationId, tableName, recordId, user?, tenant? }`. There is no
 `unknown` context variant. A missing or malformed context rejects
 `connect({ targetOrigin })` with `SpaceProtocolError` code `invalid_response`.
