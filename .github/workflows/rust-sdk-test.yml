@@ -24,12 +24,16 @@ on:
       - main
     paths:
       - .github/workflows/rust-sdk-test.yml
+      - .vscode/settings.json
       - devbox.json
+      - scripts/devbox-rustup*.sh
       - sdks/rust/**
   pull_request:
     paths:
       - .github/workflows/rust-sdk-test.yml
+      - .vscode/settings.json
       - devbox.json
+      - scripts/devbox-rustup*.sh
       - sdks/rust/**
   workflow_dispatch:
 
@@ -72,6 +76,26 @@ jobs:
 
           echo "rust-version=$version" >> "$GITHUB_OUTPUT"
           echo "Rust \`$version\`, read from \`devbox.json\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # The one copy of the number. An editor started outside devbox reads
+      # neither devbox.json nor the shell, so its settings carry the version,
+      # and this holds the two equal.
+      - name: Check the editor settings name the same Rust
+        env:
+          RUST_VERSION: ${{ steps.devbox.outputs.rust-version }}
+        run: |
+          set -euo pipefail
+
+          editor=$(sed -n 's/.*"RUSTUP_TOOLCHAIN": *"\([^"]*\)".*/\1/p' .vscode/settings.json | sort -u)
+          if [ "$editor" != "$RUST_VERSION" ]; then
+            echo ".vscode/settings.json sets RUSTUP_TOOLCHAIN to '$editor', and devbox.json has '$RUST_VERSION'. Change them together." >&2
+            exit 1
+          fi
+
+      # What every devbox shell runs to find its Rust, held to its cases with a
+      # stand-in rustup.
+      - name: Check the shared Rust setup
+        run: bash scripts/devbox-rustup_test.sh
 
   # The host checks. The crate's tests, examples and doc tests all run natively —
   # there is no wasm, no toolchain and no emulator in this job by design.

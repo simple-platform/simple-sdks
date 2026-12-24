@@ -122,15 +122,15 @@
     "wasip"
   ],
   "rust-analyzer.server.extraEnv": {
-    "RUSTUP_HOME": "${workspaceFolder}/.rustup",
+    "RUSTUP_TOOLCHAIN": "1.97.1",
     "RUSTC": "${workspaceFolder}/.devbox/nix/profile/default/bin/rustc"
   },
   "rust-analyzer.cargo.extraEnv": {
-    "RUSTUP_HOME": "${workspaceFolder}/.rustup",
+    "RUSTUP_TOOLCHAIN": "1.97.1",
     "RUSTC": "${workspaceFolder}/.devbox/nix/profile/default/bin/rustc"
   },
   "rust-analyzer.check.extraEnv": {
-    "RUSTUP_HOME": "${workspaceFolder}/.rustup",
+    "RUSTUP_TOOLCHAIN": "1.97.1",
     "RUSTC": "${workspaceFolder}/.devbox/nix/profile/default/bin/rustc"
   },
   "kestra.schema.match-path": "flows",
