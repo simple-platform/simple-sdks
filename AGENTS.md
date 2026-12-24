@@ -12,3 +12,13 @@
 - Design public SDK functions as standalone capabilities. Do not make unrelated functions depend on a page, route, framework, or prior domain call.
 - When a capability genuinely requires a particular environment, expose the normal API and return a structured domain error only when that capability is invoked outside the supported environment. Do not fail unrelated SDK initialization, guess context from URLs or the DOM, or add duplicate convenience APIs to hide the requirement.
 - Keep the single connection/bootstrap function `connect({ targetOrigin })` explicit. Do not add a `connectSpace()` alias. The context it returns is descriptive; callers use it to decide which standalone capabilities are appropriate.
+
+## Documentation, `public_docs` references, and pre-PR sync
+
+- **Canonical documentation (`https://simple.dev/docs`, index at `https://simple.dev/docs/llms.txt`):**
+  - `@simpleplatform/sdk` (Actions): `https://simple.dev/docs/get-started/architecture/logic-layer/typescript-sdk/`
+  - `@simpleplatform/sdk/space`: `https://simple.dev/docs/features/spaces/`
+  - `simpleplatform-sdk` (Rust): `https://simple.dev/docs/get-started/architecture/logic-layer/rust-sdk/`
+  - `@simpleplatform/ui-kit`: `https://simple.dev/docs/features/ui-kit/` and `https://simple.dev/docs/features/branding/theme/`
+- **Mandatory pre-PR doc sync:** Before opening any PR that adds, renames, or alters public SDK exports, error codes, wire contracts, or `--simple-*` tokens, update `sdks/<pkg>/README.md` in this PR **and** open a companion update to the matching `https://simple.dev/docs` page(s).
+- **Skills:** Install and auto-update the public `platform` plugin from [`simple-platform/simple-tools`](https://github.com/simple-platform/simple-tools) via your harness marketplace (or `npx skills update` / `simple docs update` for `.agents/skills/` harnesses). Do not commit shared skills.

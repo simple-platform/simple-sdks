@@ -21,7 +21,7 @@ description = "Member constraints for Simple Platform actions written in Rust"
 license = "Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/simple-platform/simple-sdks"
-homepage = "https://docs.simple.dev"
+homepage = "https://simple.dev/docs"
 documentation = "https://docs.rs/simpleplatform-sdk-macros"
 
 # The SDK's keywords and categories, because the two crates are one thing to
