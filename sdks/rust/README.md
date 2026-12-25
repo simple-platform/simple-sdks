@@ -649,7 +649,8 @@ change order and its revision. The same task and source are delivered once, so
 sending it again wakes nothing. A completed task is reopened by a note; a
 cancelled or failed task refuses it. Only your own app's tasks can be
 signalled; any other task is refused as unavailable. The host's refusal message
-begins with its code.
+begins with its code. The call needs a platform that offers it; an older one
+refuses it with `Unknown request: action:tasks/signal`.
 
 ```rust
 let woken = simple::tasks::signal(
