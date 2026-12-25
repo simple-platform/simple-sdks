@@ -1,5 +1,5 @@
-- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^4.4.0` for the canonical GraphQL `RecordWhere` type, host bridge, and negotiated host UI capability; 4.0.0 shipped the compatible base bridge, 4.1.0 added the canonical `RecordWhere` type, and 4.2.0–4.3.0 shipped prior to adding `hostUiAvailable`. SDK 3.2.0 was never released and published 3.1.0 lacks the bridge. The current collection-view contract, evidence, and release limits are in simple/architecture_history/space-views.md. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
-- **Last updated:** 2026-12-02
+- **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^5.0.0`, the first version with the typed `navigation.open()` destination the views use to open a record on a narrow screen. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
+- **Last updated:** 2026-12-23
 - **Scope:** The browser-safe, framework-neutral SDK surface used by embedded Simple Spaces, its managed React UI entry point, and its future portal-compatible transport boundary.
 - **Out of scope:** Public form schemas/editor registries, host record runtime internals, record-page layout, Space selection, customer-Space migration, and public-portal server implementation.
 
@@ -79,8 +79,8 @@ The SDK must give a Space author simple, recognizable nouns without exposing hos
 │   ├── simple.documents         standalone staged document uploads
 │   ├── simple.tasks             tasks created from a task type, and replies
 │   ├── simple.actions           the Space's own app's actions, run by the host
-│   ├── simple.ui.header.actions.set()  record-space header action delegation
-│   ├── simple.ui.tabs.set/select()     record-space tabs and navigation
+│   ├── simple.ui.header.actions.set()  Space header action delegation
+│   ├── simple.ui.tabs.set/select()     Space tabs and navigation
 │   └── simple.ui.toast.show()          platform-owned toast presentation
 └── /space                      iframe MessagePort bootstrap, adapter, and core API
 
@@ -208,7 +208,7 @@ platform form and resolves to the saved record reference or `null` on cancellati
 This is the only public API spelling for opening the standard creation dialog.
 `simple.ui.panel.open({ kind: 'record', appId, tableName, recordId })` opens a
 standard record (including its configured Record Space), while
-`simple.ui.panel.open({ kind: 'space', spaceId })` opens an app-owned Space for
+`simple.ui.panel.open({ kind: 'space', space })` opens an app-owned Space, by name, for
 custom workflows. Awaiting `panel.open()` settles when the panel closes (matching modal lifecycle),
 resolving to `{ closed: true, id }`. `panel.close(id?)` closes a panel owned by that connection.
 The drawer panel renders without overlapping header close buttons, allowing dismissal via backdrop
@@ -240,7 +240,7 @@ The connection also exposes the host-supplied context:
 
 ```ts
 type SpaceContext
-  = | { kind: 'standalone', tenant?: Tenant, user?: User }
+  = | { kind: 'standalone', applicationId: string, tenant?: Tenant, user?: User }
     | {
       kind: 'record'
       applicationId: string
@@ -253,7 +253,7 @@ type SpaceContext
 
 There is intentionally no inferred or `unknown` context variant. Context is descriptive page information, while `records.current()` remains the route-owned primary session with the shared behavior, validation, error, dirty-state, and header lifecycle.
 
-`user` and `tenant` name the signed-in viewer and the tenant in both context kinds, in the shapes an action's context uses (`User`, `Tenant` in `sdks/ts/src/types.ts`), starting with the host version that supplies them in `INIT_RPC`. Older hosts omit them; Spaces must handle absence explicitly, and the SDK supplies no fallback. Supplied text must be non-blank or initialization rejects with `SpaceProtocolError` code `invalid_response`. Identity enables viewer-specific queries such as assigned-task filtering; it is not a permission grant and does not alter host/server authorization.
+`user` and `tenant` name the signed-in viewer and the tenant in both context kinds, in the shapes an action's context uses (`User`, `Tenant` in `sdks/ts/src/types.ts`), starting with the host version that supplies them in `INIT_RPC`. Older hosts omit them and send no `applicationId` to a standalone Space; Spaces must handle absence explicitly, and the SDK supplies no fallback. Supplied text must be non-blank or initialization rejects with `SpaceProtocolError` code `invalid_response`. Identity enables viewer-specific queries such as assigned-task filtering; it is not a permission grant and does not alter host/server authorization.
 
 ## Ownership and security boundaries
 
@@ -335,33 +335,20 @@ the cross-origin Space document can control its root viewport.
 
 ### Open a platform page
 
-```ts
-simple.navigation.open({ path: '/om/<application>/<table>/<record>' })
-simple.navigation.open({ path: '/tasks/<task>', target: 'new-tab' })
-```
+`simple.navigation.open()` takes a typed destination, in both record and
+standalone Spaces and without protocol negotiation. The forms are in
+`sdks/ts/README.md` under "Typed platform navigation and URL-synced params".
+The SDK checks the destination, then posts `NAVIGATE_REQUEST` with
+`{ destination, target, url }` on the Space MessagePort. A `space` destination
+has no `url`, because the host resolves the Space's name. The call returns
+`void` after posting and the host sends no reply. The SDK rejects non-HTTPS
+connected origins with `unavailable`, because the host accepts only HTTPS
+navigation targets.
 
-`simple.navigation.open()` validates a host-relative path, resolves it against
-the explicit connection origin, and posts `NAVIGATE_REQUEST` with `{ url,
-target }` on the Space MessagePort. It is available in both record and
-standalone Spaces without protocol negotiation. The call returns `void` after
-posting; the host sends no reply, and older hosts may ignore the message. The
-SDK rejects non-HTTPS connected origins with `unavailable` because the host
-accepts only HTTPS navigation targets.
-`'same-tab'` opens the path in the platform tab the Space is shown in (a Space
-cannot navigate its own frame); `'new-tab'` opens it in a new browser tab. The
-target defaults to `'same-tab'`. The SDK sends the value to the host unchanged.
-
-```ts
-simple.navigation.open({ target: 'new-tab', url: 'https://example.com/help' })
-```
-
-In place of `path`, the same call takes an absolute HTTPS `url` outside the
-platform, never both. A `url` requires `target: 'new-tab'`. Before posting,
-the SDK refuses with `invalid_request` a `url` with `'same-tab'` or no target, a
-`url` that is not HTTPS, a `url` carrying a username or a password, and options
-holding both a `path` and a `url` or neither. It posts the parsed address on
-the same `NAVIGATE_REQUEST`. The host checks it again and opens it with
-`noopener,noreferrer`; `'same-tab'` stays limited to the host's own origin.
+`target` defaults to `'same-tab'`. The host checks every address again:
+`'same-tab'` stays on the host's own origin, and an outside address opens only
+in a new tab, with `noopener,noreferrer`, when the Space lists it under
+`permissions.links`.
 
 ### Managed React record form — implemented locally
 
@@ -395,7 +382,7 @@ that runtime and use the existing GraphQL and decrypt bridges; the UI Kit adds
 no public Activity data API, capability, or wire operation. The component is
 covered by the local fixture `0.0.2-local.36` and is not a general release.
 
-### Record-Space header actions — implemented, pending reviewed release
+### Space header actions — implemented, pending reviewed release
 
 ```ts
 simple.ui.header.actions.set([
@@ -416,7 +403,8 @@ Space actions, and iframe teardown restores the persisted View Actions. The
 platform retains Delete, recovery, navigation, and other overflow controls.
 
 There is no separate header submit protocol: a callback calls `record.submit()`
-when it needs to submit the route record.
+when it needs to submit the route record. A standalone Space can set header
+actions too, when the host confirms `protocols.header: 1`.
 
 ### Platform toast notifications — implemented locally
 
@@ -424,7 +412,7 @@ when it needs to submit the route record.
 simple.ui.toast.show({
   description: 'Your changes are ready.',
   title: 'Saved',
-  variant: 'default', // optional; 'default' or 'destructive'
+  variant: 'default', // optional; 'default', 'destructive' or 'success'
 })
 ```
 
@@ -435,7 +423,7 @@ the negotiated `toast` protocol; title and description are limited to 160 and
 toast presenter. Toast rendering, theme, React content, and action callbacks
 remain platform-owned.
 
-### Record-Space tabs — implemented
+### Space tabs — implemented
 
 ```ts
 const { selectedTabId } = await simple.ui.tabs.set({
@@ -451,7 +439,7 @@ const { selectedTabId } = await simple.ui.tabs.set({
 await simple.ui.tabs.select('messages')
 ```
 
-The Space offers `protocols.tabs: [1]` in `SPACE_READY`. When the host confirms `protocols.tabs: 1` in `INIT_RPC` for a Record Space, the tabs bridge is enabled. In standalone context or when tabs capability is absent, `simple.ui.tabs.set` and `simple.ui.tabs.select` reject with `SpaceProtocolError` code `'unavailable'`.
+The Space offers `protocols.tabs: [1]` in `SPACE_READY`. When the host confirms `protocols.tabs: 1` in `INIT_RPC`, the tabs bridge is enabled for a record or standalone Space. Otherwise `simple.ui.tabs.set` and `simple.ui.tabs.select` reject with `SpaceProtocolError` code `'unavailable'`.
 
 Wire messages:
 
@@ -1166,3 +1154,10 @@ The October 14 browser correction hosted the Space page in a clipped platform su
   - Add `simple.ui.confirm.open({ title, description?, confirmLabel?, cancelLabel?, variant? }) => Promise<boolean>` and `success` to `SpaceToastVariant`.
 - **Reason:** Aligns Space capabilities across desktop and mobile adaptive shells so Spaces author zero mobile-specific chrome, avoid raw platform URL path coupling, and get native browser/OS back-stack and deep-link support via URL-synced params.
 - **Supersedes:** the 2026-10-07 / 2026-11-29 raw `path` navigation contract and the record-only restriction on `ui.header.actions` and `ui.tabs`.
+
+### 2026-12-23 — Release the typed Space contract as SDK 5.0.0
+
+- **Decision:** Ship the 2026-12-22 contract as a major version of `@simpleplatform/sdk`. Set the UI Kit's SDK peer range to `^5.0.0`, keeping the local `0.0.0` exception.
+- **Reason:** The contract replaces `navigation.open({ path })` and the panel `spaceId` with no compatibility shim, so a caller on `^4.x` chooses when to take it. The exception is a Space panel, which must match what the platform accepts. The UI Kit's managed views open records with the typed destination, which SDK 5 introduces, so SDK 5 is their floor.
+- **Consequence:** A Space moves to SDK 5 and UI Kit 0.6.0 together. The steps are in `sdks/ts/README.md` under "Upgrading from 4.x to 5".
+- **Supersedes:** the UI Kit peer floor of `^4.4.0` from 2026-12-02. That entry's minor release stands for its own change, which left no caller on the removed alias.

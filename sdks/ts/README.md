@@ -10,6 +10,75 @@ Install the SDK using [pnpm](https://pnpm.io):
 pnpm add @simpleplatform/sdk
 ```
 
+## Upgrading from 4.x to 5
+
+Version 5 changes how a Space opens platform pages and Space panels. Only
+`@simpleplatform/sdk/space` changed, so an Action needs no code change.
+
+**Take the UI Kit in the same step.** A Space that uses `@simpleplatform/ui-kit`
+moves to 0.6.0 or later together with SDK 5. From that version its `ListView`,
+`DataGrid` and `Board` use the new `navigation.open()` to open a record on a
+narrow screen. Update both in one command:
+
+```bash
+pnpm add "@simpleplatform/sdk@^5" "@simpleplatform/ui-kit@^0.6"
+```
+
+**A Space changes these calls:**
+
+| 4.x                                                           | 5                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `navigation.open({ path: '/om/<app>/<table>/<record>' })`     | `navigation.open({ kind: 'record', appId, tableName, recordId })`                                 |
+| the same path ending in `?tab=<tab>`                          | the same call with `tab`                                                                          |
+| `navigation.open({ path: '/om/<app>/<table>' })`              | `navigation.open({ kind: 'table', appId, tableName })`                                            |
+| `navigation.open({ path: '/tasks' })` or `'/tasks/<task>'`    | `navigation.open({ kind: 'task' })`, with `taskId` for one task                                   |
+| `navigation.open({ path: '/knowledge/<document>' })`          | `navigation.open({ kind: 'knowledge', documentId })`                                              |
+| `navigation.open({ path: '/space/<id>' })`                    | `navigation.open({ kind: 'space', appId, space })`, where `space` is the Space's name, not its ID |
+| `navigation.open({ url, target: 'new-tab' })`                 | `navigation.open({ kind: 'url', url, target: 'new-tab' })`                                        |
+| `ui.panel.open({ kind: 'space', spaceId })`                   | `ui.panel.open({ kind: 'space', space })`, where `space` is the Space's name, not its ID          |
+| the types `NavigationOpenOptions`, `NavigationOpenUrlOptions` | the type `NavigationDestination`                                                                  |
+
+`target` works as before. A call left in the 4.x shape is refused with a
+`SpaceProtocolError` whose code is `'invalid_request'`.
+
+**A Space that opens another Space in a panel moves together with its platform.**
+A platform that supports SDK 5 opens a Space panel by name only, and an older one
+by ID only. A Space that opens another Space's page moves to SDK 5 only once its
+platform supports it. The 4.x call works on both.
+
+**Check these as you change them:**
+
+- An app, table, record, tab, task, document or Space value must be 1 to 200
+  letters, digits, `_`, `-` or `.`. An empty ID is refused, so hide or disable a control
+  whose ID can be missing. A `taskId` left out opens the task list.
+- No other platform page has a `kind`. A record call carries no query value but
+  `tab`, and a table call carries no filter or saved view.
+- `appId` defaults to `simple.context.applicationId`, which on a record page is
+  the app that owns the record. An older platform does not send that value to a
+  standalone Space, so keep passing `appId` there.
+- A test that builds the client by hand adds `navigation.params` and
+  `ui.confirm`, and one that builds a standalone context adds `applicationId`,
+  or it stops type checking.
+- In types, `appId` is now optional in `CreateRecordOptions`,
+  `OpenRecordOptions` and a record `PanelContent`, `SpaceToastVariant` gains
+  `success`, and `SpaceNavigationTransport.navigate` takes one object.
+- Tell a record page by `context.kind`, not by whether `applicationId` is
+  present: a standalone Space now has one too.
+
+**New in 5:** a `space` destination, `simple.ui.confirm.open()`, the `success`
+toast, and, for a standalone Space opened on its own page,
+`simple.navigation.params`, header actions and tabs. Each needs a platform that supports it. On an older platform a
+`space` destination and a `success` toast are ignored, `ui.confirm.open()`
+rejects, and `navigation.params.set()` and a standalone Space's header actions
+and tabs fail as `'unavailable'`. Every other destination opens wherever its 4.x
+form did.
+
+**A platform that embeds Spaces** receives a `destination` beside the `url` in
+each `NAVIGATE_REQUEST`, and a `space` destination has no `url`. A panel request
+for a Space carries `space` in place of `spaceId`, and Spaces still on 4.x keep
+sending `spaceId`. A standalone context may leave out `applicationId`, but one
+that is sent must not be blank.
+
 ## Upgrading from 4.0 to 4.1
 
 Version 4.1 removes the `temperature` and `reasoningBudget` options from
@@ -207,8 +276,8 @@ public APIs. When a Space needs fully custom presentation, keep using the
 record handle's `snapshot()`, `update()`, and `submit()` commands.
 
 For collections, the UI Kit also provides database-backed `ListView`,
-`DataGrid`, and `Board`. Their private bridge first shipped in SDK `4.0.0`, and
-the UI Kit requires `^4.0.0`. Inbox remains platform-only;
+`DataGrid`, and `Board`. The UI Kit requires SDK `^5.0.0` for them. Inbox
+remains platform-only;
 standalone filter-builder components are private. See the
 [UI Kit collection contracts](../space-ui/README.md#managed-database-backed-views).
 
@@ -358,9 +427,9 @@ opens it in a new browser tab (or native in-app browser for external HTTPS URLs
 listed in `permissions.links`). External `url` destinations require `target: 'new-tab'`,
 HTTPS, and no embedded credentials.
 
-Standalone and Record Spaces can also keep internal filter or detail state
-synced with the host URL query string without remounting the iframe, enabling
-deep links and native browser/swipe Back automatically:
+A standalone Space opened on its own page can also keep internal filter or
+detail state synced with the host URL query string without remounting the
+iframe, enabling deep links and native browser/swipe Back automatically:
 
 ```ts
 const current = simple.navigation.params.get()
@@ -372,6 +441,8 @@ const unsubscribe = simple.navigation.params.subscribe((nextParams) => {
 ```
 
 Reserved host query keys (`tab`, `view`) are rejected by `navigation.params.set`.
+On a record page or in a panel, `get()` returns `{}` and `set()` fails as
+`'unavailable'`.
 
 ### Space context
 
@@ -394,7 +465,8 @@ switch (simple.context.kind) {
 
 The two context forms are `{ kind: 'standalone', applicationId, user?, tenant? }` and
 `{ kind: 'record', applicationId, tableName, recordId, user?, tenant? }`. There is no
-`unknown` context variant. A missing or malformed context rejects
+`unknown` context variant. An older host sends no `applicationId` to a standalone
+Space, although the type always has it. A missing or malformed context rejects
 `connect({ targetOrigin })` with `SpaceProtocolError` code `invalid_response`.
 
 `simple.context.user` and `simple.context.tenant` name the signed-in user and
