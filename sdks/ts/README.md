@@ -1190,7 +1190,9 @@ change order and its revision. The same task and source are delivered once, so
 sending it again wakes nothing. A completed task is reopened by a note; a
 cancelled or failed task refuses it. Only your own app's tasks can be
 signalled; any other task is refused as unavailable. As with `create`, the
-host's refusal message, which begins with its code, is the error message.
+host's refusal message, which begins with its code, is the error message. The
+call needs a platform that offers it; an older one refuses it with
+`Unknown request: action:tasks/signal`.
 
 ```typescript
 const { task } = await tasks.signal({
