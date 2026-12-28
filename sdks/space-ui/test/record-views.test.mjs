@@ -113,7 +113,7 @@ const sampleBoardPreset = {
     laneFieldName: 'status',
     laneOrder: ['todo', 'done'],
     lanePageSize: 10,
-    summaries: [{ fieldName: 'age', operation: 'sum' }, { fieldName: 'age', operation: 'average' }],
+    summaries: [{ fieldName: 'age', operation: 'sum' }, { fieldName: 'age', operation: 'avg' }],
     tile: sampleTile,
   },
   id: 'preset-board-1',
@@ -125,7 +125,7 @@ const sampleBoardPreset = {
 const sampleInboxPreset = {
   config: {
     detailFieldNames: ['description'],
-    listTile: sampleTile,
+    tile: sampleTile,
   },
   id: 'preset-inbox-1',
   kind: 'inbox',
@@ -381,7 +381,7 @@ test('validates discriminated preset kinds', () => {
   }), /unsupported property/i)
   assert.deepEqual(contracts.validateBoardPreset(sampleBoardPreset).config.summaries, [
     { fieldName: 'age', operation: 'sum' },
-    { fieldName: 'age', operation: 'average' },
+    { fieldName: 'age', operation: 'avg' },
   ])
   assert.deepEqual(contracts.validateInboxPreset(sampleInboxPreset), sampleInboxPreset)
 
@@ -412,19 +412,19 @@ test('validates discriminated preset kinds', () => {
   }), false)
 
   assert.throws(() => contracts.validateInboxPreset({
-    config: { listTile: sampleTile },
+    config: { tile: sampleTile },
     id: 'i1',
     kind: 'inbox',
     title: 'i',
   }), /detailFieldNames/i)
   assert.throws(() => contracts.validateInboxPreset({
-    config: { detailFieldIds: ['description'], listTile: sampleTile },
+    config: { detailFieldIds: ['description'], tile: sampleTile },
     id: 'i1',
     kind: 'inbox',
     title: 'i',
   }), /detailFieldNames/i)
   assert.equal(contracts.isInboxPreset({
-    config: { detailFieldIds: ['description'], listTile: sampleTile },
+    config: { detailFieldIds: ['description'], tile: sampleTile },
     id: 'i1',
     kind: 'inbox',
     title: 'i',
@@ -537,7 +537,18 @@ test('validates ViewPresetSet consistency', () => {
   assert.throws(() => contracts.validateBoardPreset({
     ...sampleBoardPreset,
     config: { ...sampleBoardPreset.config, summaries: [{ fieldName: 'age', operation: 'count' }] },
-  }), /operation must be average/i)
+  }), /operation must be avg/i)
+  assert.throws(() => contracts.validateBoardPreset({
+    ...sampleBoardPreset,
+    config: { ...sampleBoardPreset.config, summaries: [{ fieldName: 'age', operation: 'average' }] },
+  }), /operation must be avg/i)
+  assert.deepEqual(contracts.validateViewPresetSet({
+    presets: [sampleListPreset, sampleTablePreset],
+    version: 1,
+  }), {
+    presets: [sampleListPreset, sampleTablePreset],
+    version: 1,
+  })
 })
 
 test('validates ControlledFilterProps ownership and preserves native filter data', () => {
