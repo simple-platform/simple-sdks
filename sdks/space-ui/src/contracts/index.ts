@@ -4,6 +4,7 @@ export {
 } from './status-badge.js'
 
 export {
+  AGGREGATE_OPERATIONS_V1 as AGGREGATE_OPERATIONS,
   isBoardPresetV1 as isBoardPreset,
   isControlledFilterPropsV1 as isControlledFilterProps,
   isDataGridPresetV1 as isDataGridPreset,
@@ -16,6 +17,7 @@ export {
   isRecordViewPresetV1 as isRecordViewPreset,
   isViewItemReferenceV1 as isViewItemReference,
   isViewPresetSetV1 as isViewPresetSet,
+  NUMERIC_AGGREGATE_OPERATIONS_V1 as NUMERIC_AGGREGATE_OPERATIONS,
   RECORD_TILE_PRESENTATIONS_V1 as RECORD_TILE_PRESENTATIONS,
   RECORD_VIEW_ICON_IDS_V1 as RECORD_VIEW_ICON_IDS,
   RECORD_VIEW_KINDS_V1 as RECORD_VIEW_KINDS,
@@ -36,6 +38,7 @@ export {
 } from './views.js'
 
 export type {
+  AggregateOperationV1 as AggregateOperation,
   BoardMoveRequestV1 as BoardMoveRequest,
   BoardPresetV1 as BoardPreset,
   BoardProps,
@@ -45,6 +48,9 @@ export type {
   InboxPresetV1 as InboxPreset,
   ListPresetV1 as ListPreset,
   ListViewProps,
+  NumericAggregateOperationV1 as NumericAggregateOperation,
+  PresetBaseV1 as PresetBase,
+  PresetSetV1 as PresetSet,
   RecordReferenceV1 as RecordReference,
   RecordSortV1 as RecordSort,
   RecordSourceV1 as RecordSource,

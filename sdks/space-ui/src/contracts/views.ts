@@ -48,9 +48,27 @@ export interface RecordSortV1 {
   fieldName: string
 }
 
+export const NUMERIC_AGGREGATE_OPERATIONS_V1 = ['avg', 'max', 'min', 'sum'] as const
+export type NumericAggregateOperationV1 = typeof NUMERIC_AGGREGATE_OPERATIONS_V1[number]
+
+export const AGGREGATE_OPERATIONS_V1 = ['avg', 'count', 'max', 'min', 'sum'] as const
+export type AggregateOperationV1 = typeof AGGREGATE_OPERATIONS_V1[number]
+
+export interface PresetBaseV1 {
+  id: string
+  title: string
+}
+
+export interface PresetSetV1<TPreset extends PresetBaseV1> {
+  /** Optional. Defaults to `presets[0].id`. Must match a preset `id` if provided. */
+  defaultPresetId?: string
+  presets: TPreset[]
+  version: 1
+}
+
 export interface RecordViewSummaryV1 {
   fieldName: string
-  operation: 'average' | 'max' | 'min' | 'sum'
+  operation: NumericAggregateOperationV1
 }
 
 export const RECORD_TILE_PRESENTATIONS_V1 = [
@@ -87,12 +105,10 @@ export interface RecordTileLayoutV1 {
 export const RECORD_VIEW_KINDS_V1 = ['board', 'inbox', 'list', 'table'] as const
 export type RecordViewKindV1 = typeof RECORD_VIEW_KINDS_V1[number]
 
-export interface RecordViewPresetBaseV1 {
+export interface RecordViewPresetBaseV1 extends PresetBaseV1 {
   /** Native GraphQL where value; the platform validates it against the source before querying. */
   filter?: RecordWhere
-  id: string
   orderBy?: RecordSortV1[]
-  title: string
 }
 
 export type ListPresetV1 = RecordViewPresetBaseV1 & {
@@ -124,8 +140,8 @@ export type BoardPresetV1 = RecordViewPresetBaseV1 & {
 export type InboxPresetV1 = RecordViewPresetBaseV1 & {
   kind: 'inbox'
   config:
-    | { detail: 'record', detailFieldNames?: never, listTile: RecordTileLayoutV1 }
-    | { detail?: 'fields', detailFieldNames: string[], listTile: RecordTileLayoutV1 }
+    | { detail: 'record', detailFieldNames?: never, tile: RecordTileLayoutV1 }
+    | { detail?: 'fields', detailFieldNames: string[], tile: RecordTileLayoutV1 }
 }
 
 export type RecordViewPresetV1
@@ -134,11 +150,7 @@ export type RecordViewPresetV1
     | BoardPresetV1
     | ListPresetV1
 
-export interface ViewPresetSetV1 {
-  defaultPresetId: string
-  presets: RecordViewPresetV1[]
-  version: 1
-}
+export type ViewPresetSetV1 = PresetSetV1<RecordViewPresetV1>
 
 export type ControlledFilterPropsV1
   = | { filter?: never, onFilterChange?: never }
@@ -670,8 +682,8 @@ function validateRecordViewSummariesV1(value: unknown): RecordViewSummaryV1[] | 
     assertOnlyKeys(entry, ['fieldName', 'operation'], 'Board summary')
     if (!isNonEmptyString(entry.fieldName) || entry.fieldName.length > 200)
       throw new RecordViewContractError('Board summary fieldName must be a non-empty string of at most 200 characters.')
-    if (entry.operation !== 'average' && entry.operation !== 'max' && entry.operation !== 'min' && entry.operation !== 'sum')
-      throw new RecordViewContractError('Board summary operation must be average, max, min, or sum.')
+    if (!NUMERIC_AGGREGATE_OPERATIONS_V1.includes(entry.operation as NumericAggregateOperationV1))
+      throw new RecordViewContractError('Board summary operation must be avg, max, min, or sum.')
     return { fieldName: entry.fieldName, operation: entry.operation as RecordViewSummaryV1['operation'] }
   })
   if (new Set(summaries.map(summary => `${summary.operation}:${summary.fieldName}`)).size !== summaries.length)
@@ -700,7 +712,7 @@ export function validateInboxPresetV1(value: unknown): InboxPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('Inbox preset config must be an object.')
   }
-  const listTile = validateRecordTileLayoutV1(obj.config.listTile)
+  const tile = validateRecordTileLayoutV1(obj.config.tile)
   if (obj.config.detail !== undefined && obj.config.detail !== 'fields' && obj.config.detail !== 'record')
     throw new RecordViewContractError('Inbox detail must be fields or record.')
   if (obj.config.detail === 'record' && obj.config.detailFieldNames !== undefined) {
@@ -715,7 +727,7 @@ export function validateInboxPresetV1(value: unknown): InboxPresetV1 {
   }
   if (Array.isArray(detailFieldNames) && new Set(detailFieldNames).size !== detailFieldNames.length)
     throw new RecordViewContractError('Inbox preset detailFieldNames cannot contain duplicates.')
-  assertOnlyKeys(obj.config, ['detail', 'detailFieldNames', 'listTile'], 'Inbox preset config')
+  assertOnlyKeys(obj.config, ['detail', 'detailFieldNames', 'tile'], 'Inbox preset config')
   const detailConfig = obj.config.detail === 'record'
     ? { detail: 'record' as const }
     : {
@@ -727,7 +739,7 @@ export function validateInboxPresetV1(value: unknown): InboxPresetV1 {
     ...base,
     config: {
       ...detailConfig,
-      listTile,
+      tile,
     },
     kind: 'inbox',
   }
@@ -779,11 +791,6 @@ export function validateViewPresetSetV1(value: unknown): ViewPresetSetV1 {
   if (value.version !== 1) {
     throw new RecordViewContractError(`ViewPresetSet version must be 1, got ${String(value.version)}.`)
   }
-  if (!isNonEmptyString(value.defaultPresetId)) {
-    throw new RecordViewContractError('ViewPresetSet defaultPresetId must be a non-empty string.')
-  }
-  if (value.defaultPresetId.length > 80)
-    throw new RecordViewContractError('ViewPresetSet defaultPresetId must be at most 80 characters.')
   if (!Array.isArray(value.presets) || value.presets.length === 0 || value.presets.length > MAX_PRESETS) {
     throw new RecordViewContractError(`ViewPresetSet presets must contain 1 to ${MAX_PRESETS} presets.`)
   }
@@ -795,11 +802,20 @@ export function validateViewPresetSetV1(value: unknown): ViewPresetSetV1 {
     }
     ids.add(preset.id)
   }
-  if (!ids.has(value.defaultPresetId)) {
-    throw new RecordViewContractError(`defaultPresetId '${value.defaultPresetId}' not found in presets.`)
+  let defaultPresetId: string | undefined
+  if (value.defaultPresetId !== undefined) {
+    if (!isNonEmptyString(value.defaultPresetId)) {
+      throw new RecordViewContractError('ViewPresetSet defaultPresetId must be a non-empty string.')
+    }
+    if (value.defaultPresetId.length > 80)
+      throw new RecordViewContractError('ViewPresetSet defaultPresetId must be at most 80 characters.')
+    if (!ids.has(value.defaultPresetId)) {
+      throw new RecordViewContractError(`defaultPresetId '${value.defaultPresetId}' not found in presets.`)
+    }
+    defaultPresetId = value.defaultPresetId
   }
   return {
-    defaultPresetId: value.defaultPresetId,
+    ...(defaultPresetId !== undefined ? { defaultPresetId } : {}),
     presets,
     version: 1,
   }

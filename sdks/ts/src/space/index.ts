@@ -4,6 +4,7 @@ import type { UiRuntimeDescriptor } from './record-form.js'
 import type { SpaceDocumentLike, SpaceFontState, SpaceThemeSnapshot } from './theme.js'
 import { createMessagePortTransport } from './browser-transport.js'
 import {
+  CONTEXT_PROTOCOL_VERSION,
   createSimpleClient,
   HEADER_ACTIONS_PROTOCOL_VERSION,
   isSpaceContext,
@@ -55,6 +56,7 @@ export type {
   ResolvedNavigationDestination,
   SetTabsOptions,
   SimpleActionsClient,
+  SimpleCapabilities,
   SimpleClient,
   SimpleDataClient,
   SimpleDocumentsClient,
@@ -84,7 +86,7 @@ export type {
 } from './core.js'
 export { HOST_UI_PROTOCOL_VERSION } from './host-ui.js'
 
-export { HEADER_ACTIONS_PROTOCOL_VERSION, NAVIGATION_PARAMS_PROTOCOL_VERSION, PROTOCOL_VERSION, RECORDS_PROTOCOL_VERSION, SpaceDataError, SpaceProtocolError, TABS_PROTOCOL_VERSION, TOAST_PROTOCOL_VERSION }
+export { CONTEXT_PROTOCOL_VERSION, HEADER_ACTIONS_PROTOCOL_VERSION, NAVIGATION_PARAMS_PROTOCOL_VERSION, PROTOCOL_VERSION, RECORDS_PROTOCOL_VERSION, SpaceDataError, SpaceProtocolError, TABS_PROTOCOL_VERSION, TOAST_PROTOCOL_VERSION }
 export type { ConfirmOptions, CreateRecordOptions, PanelContent, SimpleConfirmClient, SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
 
 interface SpaceWindowLike {
@@ -197,6 +199,8 @@ export function connect({ targetOrigin }: ConnectOptions): Promise<SimpleClient>
         initialNavigationParams: isObjectRecord(event.data.params) ? event.data.params as Record<string, string> : undefined,
         navigationParamsEnabled: protocols?.params === NAVIGATION_PARAMS_PROTOCOL_VERSION,
         navigationTransport: transport,
+        primaryFormLifecycleEnabled: protocols?.form === MANAGED_RECORD_FORM_PROTOCOL_VERSION
+          && (protocols.primaryForm === undefined || protocols.primaryForm === 1),
         recordsTransport: hasRecords ? transport : undefined,
         runtime: event.data.runtime,
         tabsTransport: protocols?.tabs === TABS_PROTOCOL_VERSION ? transport : undefined,
@@ -210,6 +214,7 @@ export function connect({ targetOrigin }: ConnectOptions): Promise<SimpleClient>
     window.parent.postMessage({
       protocols: {
         action: [PROTOCOL_VERSION],
+        context: [CONTEXT_PROTOCOL_VERSION],
         document: [PROTOCOL_VERSION],
         form: [MANAGED_RECORD_FORM_PROTOCOL_VERSION, 2],
         header: [HEADER_ACTIONS_PROTOCOL_VERSION],
@@ -249,11 +254,13 @@ function isInitializationMessage(value: unknown): value is {
   params?: unknown
   protocols?: {
     action?: unknown
+    context?: unknown
     document?: unknown
     form?: unknown
     header?: unknown
     hostUi?: unknown
     params?: unknown
+    primaryForm?: unknown
     record?: unknown
     records?: unknown
     tabs?: unknown

@@ -1,5 +1,5 @@
 - **Status:** The Space SDK, managed React RecordForm/RecordActivity, record-space controls, signed-in viewer context, and database-backed ListView, DataGrid, and Board are implemented in the coordinated worktrees. Inbox remains platform-only. Managed view publication requires SDK `^5.0.0`, the first version with the typed `navigation.open()` destination the views use to open a record on a narrow screen. Generic framework-neutral Activity APIs, subscriptions, and public host renderer internals remain deferred.
-- **Last updated:** 2026-12-23
+- **Last updated:** 2026-12-29
 - **Scope:** The browser-safe, framework-neutral SDK surface used by embedded Simple Spaces, its managed React UI entry point, and its future portal-compatible transport boundary.
 - **Out of scope:** Public form schemas/editor registries, host record runtime internals, record-page layout, Space selection, customer-Space migration, and public-portal server implementation.
 
@@ -57,7 +57,7 @@ The SDK must give a Space author simple, recognizable nouns without exposing hos
 - The package root must stay Action/WASM-only because importing browser globals from Actions is unsafe and invalid in the runtime.
 - The host iframe bridge already carries `GRAPHQL_REQUEST` and `GRAPHQL_RESPONSE` over a dedicated MessagePort with parent-side authorization.
 - The record protocol is negotiated through the existing `SPACE_READY` / `INIT_RPC` handshake. `record` provides the route record while the independently negotiated `records` protocol opens and closes host-managed secondary sessions.
-- Each public protocol capability has its own key in that handshake. The Space offers `action`, `document`, `form`, `header`, `record`, `records`, `tabs`, `task`, and `toast`; the host grants document staging, records, tasks, toasts, and actions independently of record access, and grants record/form/header/tabs only when a primary record session exists (`apps/platform_web/components/space-iframe.tsx` in the platform repository).
+- Each protocol has its own key in the handshake. The host negotiates record access, primary-form lifecycle, header actions, tabs, and writable navigation params independently; a record session alone does not grant control of platform chrome. An embedded record tab can use the current session and secondary-record forms while its host retains the primary form and header.
 - Before `action.run`, Spaces ran their own app's actions with a `fetch` of their own to `https://triggers.<parent host>/logic`. That needs the app to name a domain in its Space network permission, which the host turns into the iframe's CSP `connect-src` (`apps/platform_web/components/space-iframe.tsx`), so a Space broke on any other domain, and each Space resolved the endpoint itself. With `action.run`, the host makes the call on behalf of the Space without direct network requests.
 - Managed RecordForm uploads use private `DOCUMENT_CREATE_HANDLE_REQUEST` host capabilities. Separately, `simple.documents.stage()` supports customer-owned upload workflows and returns an unattached staged handle. The host owns upload, promotion, deletion, and authorized preview while preserving Record Behavior access to managed-form file bytes.
 - The Space client deliberately receives snapshots rather than host state stores. Snapshots are immutable and replaceable after each command response.
@@ -65,7 +65,7 @@ The SDK must give a Space author simple, recognizable nouns without exposing hos
 - Production customer Spaces still use copied GraphQL bridge clients, plus in some cases identity, navigation, decryption, and theme helpers. They are not yet migrated.
 - `connect({ targetOrigin })` establishes the general Space transport even when the host does not negotiate record protocol v1. `simple.data` remains available in that environment, and `simple.records.open()` is available whenever `recordsTransport` was negotiated; `simple.records.current()` and unnegotiated capabilities reject with a structured `unavailable` error only when invoked.
 - Space documents load from the platform assets origin and are cross-origin to the host. The host's `<iframe>` styles cannot change the embedded root viewport's overscroll behavior; `connect()` applies that browser behavior inside the Space document.
-- The host explicitly supplies a `SpaceContext` during `INIT_RPC`: currently `standalone` or `record`, with optional `user` and `tenant` values in the action-context shapes for older-host compatibility. The SDK rejects a missing or malformed context rather than deriving page state from browser data. Managed `ListView` is an optional table-backed component usable from either existing context; it adds no list context or handshake capability.
+- The host explicitly supplies a `SpaceContext` during `INIT_RPC`: `app` or `record`, with optional `user` and `tenant` values in the action-context shapes. The SDK accepts legacy wire kind `standalone` and normalizes it to `app`. It rejects a missing or malformed context rather than deriving page state from browser data. Managed `ListView` is an optional table-backed component usable from either context.
 
 ## Target architecture
 
@@ -240,18 +240,19 @@ The connection also exposes the host-supplied context:
 
 ```ts
 type SpaceContext
-  = | { kind: 'standalone', applicationId: string, tenant?: Tenant, user?: User }
+  = | { kind: 'app', applicationId: string, params?: NavigationParams, tenant?: Tenant, user?: User }
     | {
       kind: 'record'
       applicationId: string
       tableName: string
       recordId: string
+      params?: NavigationParams
       tenant?: Tenant
       user?: User
     }
 ```
 
-There is intentionally no inferred or `unknown` context variant. Context is descriptive page information, while `records.current()` remains the route-owned primary session with the shared behavior, validation, error, dirty-state, and header lifecycle.
+There is intentionally no inferred or `unknown` context variant. Context is descriptive information; `simple.capabilities` is the frozen snapshot of the host's negotiated features. `records.current()` exposes the shared primary record session where negotiated, independently of permission to own its form lifecycle, header, or tabs. Launch params are readable even without the URL-write protocol.
 
 `user` and `tenant` name the signed-in viewer and the tenant in both context kinds, in the shapes an action's context uses (`User`, `Tenant` in `sdks/ts/src/types.ts`), starting with the host version that supplies them in `INIT_RPC`. Older hosts omit them and send no `applicationId` to a standalone Space; Spaces must handle absence explicitly, and the SDK supplies no fallback. Supplied text must be non-blank or initialization rejects with `SpaceProtocolError` code `invalid_response`. Identity enables viewer-specific queries such as assigned-task filtering; it is not a permission grant and does not alter host/server authorization.
 
@@ -403,8 +404,9 @@ Space actions, and iframe teardown restores the persisted View Actions. The
 platform retains Delete, recovery, navigation, and other overflow controls.
 
 There is no separate header submit protocol: a callback calls `record.submit()`
-when it needs to submit the route record. A standalone Space can set header
-actions too, when the host confirms `protocols.header: 1`.
+when it needs to submit the route record. The SDK enables this operation only
+when the host confirms `protocols.header: 1`; current app and embedded Space
+hosts do not grant it.
 
 ### Platform toast notifications — implemented locally
 
@@ -439,7 +441,7 @@ const { selectedTabId } = await simple.ui.tabs.set({
 await simple.ui.tabs.select('messages')
 ```
 
-The Space offers `protocols.tabs: [1]` in `SPACE_READY`. When the host confirms `protocols.tabs: 1` in `INIT_RPC`, the tabs bridge is enabled for a record or standalone Space. Otherwise `simple.ui.tabs.set` and `simple.ui.tabs.select` reject with `SpaceProtocolError` code `'unavailable'`.
+The Space offers `protocols.tabs: [1]` in `SPACE_READY`. When the host confirms `protocols.tabs: 1` in `INIT_RPC`, the tabs bridge is enabled. Record Spaces can receive it on a page or in a panel; app and embedded Spaces do not. Otherwise `simple.ui.tabs.set` and `simple.ui.tabs.select` reject with `SpaceProtocolError` code `'unavailable'`.
 
 Wire messages:
 
@@ -1154,6 +1156,13 @@ The October 14 browser correction hosted the Space page in a clipped platform su
   - Add `simple.ui.confirm.open({ title, description?, confirmLabel?, cancelLabel?, variant? }) => Promise<boolean>` and `success` to `SpaceToastVariant`.
 - **Reason:** Aligns Space capabilities across desktop and mobile adaptive shells so Spaces author zero mobile-specific chrome, avoid raw platform URL path coupling, and get native browser/OS back-stack and deep-link support via URL-synced params.
 - **Supersedes:** the 2026-10-07 / 2026-11-29 raw `path` navigation contract and the record-only restriction on `ui.header.actions` and `ui.tabs`.
+
+### 2026-12-29 — Separate Space context, capabilities, and launch parameters
+
+- **Decision:** Expose `simple.capabilities` as a deeply frozen description of the features granted by the host. Keep `simple.context` descriptive, with `app` and `record` variants; normalize legacy wire kind `standalone` to `app`. The SDK advertises context protocol version 2 so a host can continue sending `standalone` to already-deployed SDK bundles. Read-only initial params are available from `navigation.params.get()` and `context.params` regardless of the URL-write grant.
+- **Reason:** A record session does not imply ownership of the host's header, tabs, or form. The same Space can adapt to the negotiated capabilities without guessing its placement or the host's authorization policy.
+- **Boundary:** Host/server authorization remains authoritative. Public Spaces are independent applications outside this iframe contract. Record Space page and panel presentations can own record chrome; embedded record tabs cannot. `records.primaryForm` denotes primary-form lifecycle negotiation, while independently opened records may still use managed forms.
+- **Supersedes:** The 2026-12-22 assumption that app Spaces own platform header actions or tabs.
 
 ### 2026-12-23 — Release the typed Space contract as SDK 5.0.0
 

@@ -512,7 +512,7 @@ stack, and a per-card **Move** action listing every destination lane. Wider
 boards retain multi-lane drag-and-drop. Configure the per-lane batch with
 `lanePageSize`; it defaults to 50, matching List and DataGrid. Optional `summaries` display up to
 three database-backed numeric aggregates over all matching authorized records
-in each lane after its preset and active filters, using `sum`, `average`,
+in each lane after its preset and active filters, using `sum`, `avg`,
 `min`, or `max`. The platform validates summary fields against the table
 schema. Set preset `orderBy` to sort cards within each lane by up to five fields;
 `laneOrder` controls the lane order.
@@ -526,7 +526,7 @@ const boardPreset: BoardPreset = {
     lanePageSize: 50,
     summaries: [
       { fieldName: 'amount', operation: 'sum' },
-      { fieldName: 'amount', operation: 'average' },
+      { fieldName: 'amount', operation: 'avg' },
     ],
     tile: { presentation: 'standard', titleFieldName: 'name', version: 1 },
   },
@@ -545,7 +545,7 @@ was removed, the platform uses `defaultPresetId`. A Space receives an explicit
 `preset` prop and owns preset selection state.
 
 Space tiles use the same `RecordTileLayout` in List/Table/Board `config.tile`.
-Platform Inbox uses `config.listTile`. Its `detail` defaults to `fields`, which
+Platform Inbox uses `config.tile`. Its `detail` defaults to `fields`, which
 requires `detailFieldNames`; `detail: 'record'` renders the standard RecordPage
 in the selected-record pane on platform routes. Record mode does not accept
 `detailFieldNames`. The three tile presentations

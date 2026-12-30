@@ -240,7 +240,7 @@ test('connects a Space without exposing embedded transport configuration', async
     const connection = connect({ targetOrigin: 'https://acme.simple.lcl' })
 
     assert.deepEqual(spaceWindow.parentMessages, [{
-      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
+      message: { protocols: { action: [1], context: [2], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
       targetOrigin: 'https://acme.simple.lcl',
     }])
 
@@ -623,7 +623,7 @@ test('offers supported Space capabilities including document staging', async () 
     const connection = connect({ targetOrigin: 'https://acme.simple.lcl' })
 
     assert.deepEqual(spaceWindow.parentMessages, [{
-      message: { protocols: { action: [1], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
+      message: { protocols: { action: [1], context: [2], document: [1], form: [3, 2], header: [1], hostUi: [1], params: [1], record: [1], records: [1], tabs: [1], task: [1], theme: [1], toast: [1] }, type: 'SPACE_READY' },
       targetOrigin: 'https://acme.simple.lcl',
     }])
 
@@ -662,6 +662,7 @@ test('SPACE_READY advertises supported protocol versions including records: [1]'
     assert.equal(readyMessage.message.type, 'SPACE_READY')
     assert.deepEqual(readyMessage.message.protocols, {
       action: [1],
+      context: [2],
       document: [1],
       form: [3, 2],
       header: [1],
@@ -988,7 +989,7 @@ test('connects a standalone Space for data access when the host does not negotia
     })
 
     const simple = await connection
-    assert.deepEqual(simple.context, { kind: 'standalone' })
+    assert.deepEqual(simple.context, { kind: 'app' })
     const query = simple.data.query('query Users { users { id } }')
 
     assert.equal(port.sent[0].type, 'GRAPHQL_REQUEST')
@@ -1012,12 +1013,13 @@ test('connects a standalone Space for data access when the host does not negotia
   }
 })
 
-for (const context of [recordContext, { kind: 'standalone' }]) {
+for (const context of [recordContext, { kind: 'app' }, { kind: 'standalone' }]) {
+  const expectedContext = context.kind === 'standalone' ? { ...context, kind: 'app' } : context
   test(`exposes the signed-in user and tenant from ${context.kind} initialization context`, async () => {
     const hostContext = { ...context, tenant: { host: 'acme.example.com', id: 'TEN000001', name: 'Acme' }, user: { id: 'USR000042' } }
     const simple = await connectWithHost(new FakePort(), hostContext)
 
-    assert.deepEqual(simple.context, hostContext)
+    assert.deepEqual(simple.context, { ...expectedContext, tenant: hostContext.tenant, user: hostContext.user })
     assert.equal(simple.context.user?.id, 'USR000042')
     assert.equal(simple.context.tenant?.name, 'Acme')
   })
@@ -1025,7 +1027,7 @@ for (const context of [recordContext, { kind: 'standalone' }]) {
   test(`leaves the user and tenant absent from older ${context.kind} initialization context`, async () => {
     const simple = await connectWithHost(new FakePort(), context)
 
-    assert.deepEqual(simple.context, context)
+    assert.deepEqual(simple.context, expectedContext)
     assert.equal(Object.hasOwn(simple.context, 'user'), false)
     assert.equal(Object.hasOwn(simple.context, 'tenant'), false)
   })
@@ -2033,6 +2035,7 @@ test('attaches a non-enumerable private UI bridge to created SimpleClient', asyn
   const publicKeys = Object.keys(client).sort()
   assert.deepEqual(publicKeys, [
     'actions',
+    'capabilities',
     'context',
     'data',
     'documents',
@@ -2315,4 +2318,100 @@ test('unnegotiated transport fails explicitly, and host authorization errors rem
   await assert.rejects(() => unavailable.ui.panel.close('panel-1'), isError('unavailable'))
   const simple = createSimpleClient({ hostUiTransport: { request: async request => ({ error: { code: 'forbidden', message: 'This Space cannot open that content.' }, ok: false, protocol: 1, requestId: request.requestId }) } })
   await assert.rejects(() => simple.ui.panel.open({ kind: 'space', space: 'solar-walkthrough' }), error => isError('forbidden')(error) && error.message === 'This Space cannot open that content.')
+})
+
+test('exposes deeply frozen simple.capabilities derived from negotiated INIT_RPC protocols', async () => {
+  const full = await connectWithHost(
+    new FakePort(),
+    recordContext,
+    { action: 1, document: 1, form: 3, header: 1, hostUi: 1, params: 1, record: 1, records: 1, tabs: 1, task: 1, toast: 1 },
+  )
+  assert.equal(Object.isFrozen(full.capabilities), true)
+  assert.equal(Object.isFrozen(full.capabilities.ui), true)
+  assert.equal(Object.isFrozen(full.capabilities.records), true)
+  assert.equal(Object.isFrozen(full.capabilities.navigation), true)
+  assert.deepEqual(full.capabilities, {
+    actions: true,
+    documents: true,
+    navigation: { open: true, paramsWrite: true },
+    records: { current: true, open: true, primaryForm: true },
+    tasks: true,
+    toast: true,
+    ui: { confirm: true, createRecord: true, headerActions: true, panel: true, tabs: true },
+  })
+
+  const embedded = await connectWithHost(
+    new FakePort(),
+    recordContext,
+    { action: 1, form: 2, hostUi: 1, record: 1, records: 1, toast: 1 },
+  )
+  assert.deepEqual(embedded.capabilities, {
+    actions: true,
+    documents: false,
+    navigation: { open: true, paramsWrite: false },
+    records: { current: true, open: true, primaryForm: false },
+    tasks: false,
+    toast: true,
+    ui: { confirm: true, createRecord: true, headerActions: false, panel: true, tabs: false },
+  })
+
+  const guarded = await connectWithHost(new FakePort(), recordContext, { form: 3, primaryForm: 0, record: 1, records: 1 })
+  assert.equal(guarded.capabilities.records.primaryForm, false)
+
+  const minimal = await connectWithHost(new FakePort(), { applicationId: 'acme.ops', kind: 'app' }, {})
+  assert.deepEqual(minimal.capabilities, {
+    actions: false,
+    documents: false,
+    navigation: { open: true, paramsWrite: false },
+    records: { current: false, open: false, primaryForm: false },
+    tasks: false,
+    toast: false,
+    ui: { confirm: false, createRecord: false, headerActions: false, panel: false, tabs: false },
+  })
+})
+
+test('exposes read-only mount params via navigation.params.get() and context.params even when params write is not negotiated', async () => {
+  const spaceWindow = new FakeSpaceWindow()
+  const port = new FakePort()
+  const restoreWindow = replaceGlobal('window', spaceWindow)
+
+  try {
+    const connection = connect({ targetOrigin: 'https://acme.simple.lcl' })
+    spaceWindow.dispatchMessage({
+      data: {
+        context: recordContext,
+        params: { mode: 'inspect', section: 'billing' },
+        protocols: { record: 1 },
+        type: 'INIT_RPC',
+      },
+      origin: 'https://acme.simple.lcl',
+      ports: [port],
+    })
+
+    const simple = await connection
+    assert.equal(simple.capabilities.navigation.paramsWrite, false)
+    assert.deepEqual(simple.navigation.params.get(), { mode: 'inspect', section: 'billing' })
+    assert.deepEqual(simple.context.params, { mode: 'inspect', section: 'billing' })
+    assert.equal(Object.isFrozen(simple.context.params), true)
+    assert.throws(
+      () => simple.navigation.params.set({ mode: 'edit' }),
+      error => error instanceof SpaceProtocolError && error.code === 'unavailable',
+    )
+  }
+  finally {
+    restoreWindow()
+  }
+})
+
+test('uses the same normalized launch params in context and navigation', () => {
+  const simple = createSimpleClient({
+    context: { applicationId: 'acme.ops', kind: 'app', params: { invalid: 3, mode: 'inspect', tab: 'reserved' } },
+    initialNavigationParams: { mode: 'other' },
+  })
+  assert.deepEqual(simple.context.params, { mode: 'inspect' })
+  assert.deepEqual(simple.navigation.params.get(), simple.context.params)
+
+  const invalid = createSimpleClient({ context: { applicationId: 'acme.ops', kind: 'app', params: { tab: 'reserved' } }, initialNavigationParams: { mode: 'other' } })
+  assert.equal(invalid.context.params, undefined)
+  assert.deepEqual(invalid.navigation.params.get(), {})
 })

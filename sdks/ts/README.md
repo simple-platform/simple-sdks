@@ -441,32 +441,44 @@ const unsubscribe = simple.navigation.params.subscribe((nextParams) => {
 ```
 
 Reserved host query keys (`tab`, `view`) are rejected by `navigation.params.set`.
-On a record page or in a panel, `get()` returns `{}` and `set()` fails as
-`'unavailable'`.
+In a panel, on a record page, or inside an embedded Space tab, `navigation.params.get()`
+(and `simple.context.params`) still exposes any read-only mount params passed by the host,
+while `navigation.params.set()` throws `SpaceProtocolError` with code `'unavailable'`
+and `simple.capabilities.navigation.paramsWrite` is `false`.
 
-### Space context
+### Space context and capabilities
 
 `simple.context` is explicit host-provided page context. It is never inferred
-from a Space URL or the iframe DOM.
+from a Space URL or the iframe DOM. `simple.capabilities` is a deeply frozen
+tree describing the features available after `connect()` so a
+Space can synchronously inspect which host features are available (`actions`,
+`documents`, `tasks`, `toast`, `ui.{confirm,createRecord,headerActions,panel,tabs}`,
+`records.{current,open,primaryForm}`, and `navigation.{open,paramsWrite}`).
+Protocol-backed flags reflect the negotiated versions. `navigation.open` reflects
+the available navigation transport and HTTPS host; it does not have a separate
+negotiated protocol. These flags describe host support, not authorization to
+access a particular record or perform an action.
 
 ```ts
 switch (simple.context.kind) {
-  case 'standalone':
+  case 'app':
     break
   case 'record':
     console.log(
       simple.context.applicationId,
       simple.context.tableName,
       simple.context.recordId,
+      simple.capabilities.records.primaryForm,
     )
     break
 }
 ```
 
-The two context forms are `{ kind: 'standalone', applicationId, user?, tenant? }` and
-`{ kind: 'record', applicationId, tableName, recordId, user?, tenant? }`. There is no
-`unknown` context variant. An older host sends no `applicationId` to a standalone
-Space, although the type always has it. A missing or malformed context rejects
+The two context forms are `{ kind: 'app', applicationId, params?, user?, tenant? }` and
+`{ kind: 'record', applicationId, tableName, recordId, params?, user?, tenant? }`.
+For wire compatibility with older hosts that still send `{ kind: 'standalone' }`,
+the SDK accepts `'standalone'` on the wire and normalizes `simple.context.kind` to `'app'`.
+There is no `unknown` context variant. A missing or malformed context rejects
 `connect({ targetOrigin })` with `SpaceProtocolError` code `invalid_response`.
 
 `simple.context.user` and `simple.context.tenant` name the signed-in user and

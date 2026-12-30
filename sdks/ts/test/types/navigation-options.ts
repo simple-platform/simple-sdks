@@ -61,4 +61,17 @@ export function useParamsAndHostUi(simple: SimpleClient): void {
 
   const dest: NavigationDestination = { kind: 'table', tableName: 'work_order' }
   void dest
+
+  const canWriteParams: boolean = simple.capabilities.navigation.paramsWrite
+  const hasPrimaryForm: boolean = simple.capabilities.records.primaryForm
+  const hasTabs: boolean = simple.capabilities.ui.tabs
+  const mountMode: string | undefined = simple.context.params?.mode
+  void canWriteParams
+  void hasPrimaryForm
+  void hasTabs
+  void mountMode
+  if (simple.context.kind === 'app') {
+    const appId: string = simple.context.applicationId
+    void appId
+  }
 }

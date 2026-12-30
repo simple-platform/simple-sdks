@@ -2,7 +2,7 @@ import type { Tenant, User } from '../types.js'
 import type { SimpleActionsClient } from './actions.js'
 import type { SimpleDocumentsClient } from './documents.js'
 import type { SimpleConfirmClient, SimpleCreateRecordClient, SimplePanelClient } from './host-ui.js'
-import type { SimpleNavigationClient, SpaceNavigationTransport } from './navigation.js'
+import type { NavigationParams, SimpleNavigationClient, SpaceNavigationTransport } from './navigation.js'
 import type { SpaceTransport } from './protocol.js'
 import type {
   RecordFormCapabilities,
@@ -28,7 +28,7 @@ import type {
 import { createActionsClient } from './actions.js'
 import { createDocumentsClient } from './documents.js'
 import { createHostUiClients } from './host-ui.js'
-import { createNavigationClient } from './navigation.js'
+import { createNavigationClient, normalizeNavigationParams } from './navigation.js'
 import { deepFreeze, invalidResponse, isNonBlankString, isObjectRecord, PROTOCOL_VERSION, readResponse, SpaceDataError, SpaceProtocolError } from './protocol.js'
 import { createRecordsClient, isCurrentRecordResult, ProtocolRecordHandle } from './record.js'
 import { createTasksClient } from './tasks.js'
@@ -131,10 +131,37 @@ export type {
   WireTab,
 } from './ui.js'
 
+export const CONTEXT_PROTOCOL_VERSION = 2 as const
+
+export interface SimpleCapabilities {
+  readonly actions: boolean
+  readonly documents: boolean
+  readonly navigation: {
+    readonly open: boolean
+    readonly paramsWrite: boolean
+  }
+  readonly records: {
+    readonly current: boolean
+    readonly open: boolean
+    readonly primaryForm: boolean
+  }
+  readonly tasks: boolean
+  readonly toast: boolean
+  readonly ui: {
+    readonly confirm: boolean
+    readonly createRecord: boolean
+    readonly headerActions: boolean
+    readonly panel: boolean
+    readonly tabs: boolean
+  }
+}
+
 export type SpaceContext
   = | {
     applicationId: string
     kind: 'record'
+    /** Read-only mount params supplied by the host (for example from an embedded tab). Absent when empty. */
+    params?: NavigationParams
     recordId: string
     tableName: string
     /** The tenant the Space runs in, named as an action's context names it. Absent on older hosts. */
@@ -144,12 +171,25 @@ export type SpaceContext
   }
   | {
     applicationId: string
-    kind: 'standalone'
+    kind: 'app'
+    /** Read-only initial mount params supplied by the host. Absent when empty. */
+    params?: NavigationParams
     /** The tenant the Space runs in, named as an action's context names it. Absent on older hosts. */
     tenant?: Tenant
     /** The signed-in user, named as an action's context names it. Absent on older hosts. */
     user?: User
   }
+
+/** Wire context accepted from current (`app`) and pre-v6 (`standalone`) hosts. */
+export type WireSpaceContext
+  = | SpaceContext
+    | {
+      applicationId?: string
+      kind: 'standalone'
+      params?: NavigationParams
+      tenant?: Tenant
+      user?: User
+    }
 
 export type GraphQLVariables = Readonly<Record<string, unknown>>
 
@@ -164,6 +204,8 @@ export interface SimpleDataClient {
 
 export interface SimpleClient {
   actions: SimpleActionsClient
+  /** Frozen summary of host capabilities negotiated during the Space handshake. */
+  readonly capabilities: SimpleCapabilities
   context: SpaceContext
   data: SimpleDataClient
   documents: SimpleDocumentsClient
@@ -185,7 +227,7 @@ export interface SimpleClientOptions {
   /** Present only when the host negotiated the action protocol. */
   actionTransport?: SpaceTransport
   capabilities?: RecordFormCapabilities
-  context?: SpaceContext
+  context?: WireSpaceContext
   dataTransport?: SpaceDataTransport
   /** Present only when the host negotiated the document protocol. */
   documentTransport?: SpaceTransport
@@ -197,6 +239,8 @@ export interface SimpleClientOptions {
   navigationParamsEnabled?: boolean
   navigationTransport?: SpaceNavigationTransport
   nextRequestId?: () => string
+  /** True when the host negotiated primary-form dirty-guard lifecycle (form protocol v3). */
+  primaryFormLifecycleEnabled?: boolean
   /** Present only when the host negotiated the records protocol. */
   recordsTransport?: SpaceTransport
   runtime?: UiRuntimeDescriptor
@@ -212,7 +256,7 @@ const MANAGED_UI_SYMBOL = Symbol.for('@simpleplatform/sdk/space/managed-ui/v1')
 export function createSimpleClient({
   actionTransport,
   capabilities,
-  context = { applicationId: '', kind: 'standalone' },
+  context = { applicationId: '', kind: 'app' },
   dataTransport,
   documentTransport,
   formModelTransport,
@@ -223,6 +267,7 @@ export function createSimpleClient({
   navigationParamsEnabled = false,
   navigationTransport,
   nextRequestId = createRequestId,
+  primaryFormLifecycleEnabled = false,
   recordsTransport,
   runtime,
   tabsTransport,
@@ -230,8 +275,30 @@ export function createSimpleClient({
   toastTransport,
   transport,
 }: SimpleClientOptions): SimpleClient {
-  const immutableContext = deepFreeze(structuredClone(context))
+  const immutableContext = deepFreeze(normalizeSpaceContext(context, initialNavigationParams))
   const defaultAppId = isNonBlankString(immutableContext.applicationId) ? immutableContext.applicationId : undefined
+  const clientCapabilities: SimpleCapabilities = deepFreeze({
+    actions: Boolean(actionTransport),
+    documents: Boolean(documentTransport),
+    navigation: {
+      open: Boolean(navigationTransport && isHttpsOrigin(hostOrigin)),
+      paramsWrite: Boolean(navigationParamsEnabled && navigationTransport?.setNavigationParams),
+    },
+    records: {
+      current: immutableContext.kind === 'record' && Boolean(transport),
+      open: Boolean(recordsTransport),
+      primaryForm: immutableContext.kind === 'record' && Boolean(transport) && Boolean(primaryFormLifecycleEnabled),
+    },
+    tasks: Boolean(taskTransport),
+    toast: Boolean(toastTransport),
+    ui: {
+      confirm: Boolean(hostUiTransport),
+      createRecord: Boolean(hostUiTransport),
+      headerActions: Boolean(headerTransport),
+      panel: Boolean(hostUiTransport),
+      tabs: Boolean(tabsTransport),
+    },
+  })
 
   const recordFormCapabilities = capabilities && toastTransport
     ? {
@@ -290,6 +357,7 @@ export function createSimpleClient({
 
   const client: SimpleClient = {
     actions: createActionsClient(actionTransport, nextRequestId),
+    capabilities: clientCapabilities,
     context: immutableContext,
     data: {
       mutate: (document, variables) => executeData(dataTransport, document, variables),
@@ -298,7 +366,7 @@ export function createSimpleClient({
     documents: createDocumentsClient(documentTransport, nextRequestId),
     navigation: createNavigationClient(hostOrigin, navigationTransport, {
       defaultAppId,
-      initialParams: initialNavigationParams,
+      initialParams: immutableContext.params ?? {},
       paramsEnabled: navigationParamsEnabled,
     }),
     records,
@@ -339,7 +407,30 @@ function isContextTenant(value: unknown): value is Tenant {
     && (value.host === undefined || isNonBlankString(value.host))
 }
 
-export function isSpaceContext(value: unknown): value is SpaceContext {
+export function normalizeSpaceContext(
+  value: WireSpaceContext,
+  initialNavigationParams?: Record<string, string>,
+): SpaceContext {
+  const { params, ...cloned } = structuredClone(value)
+  const normalizedParams = normalizeNavigationParams(params ?? initialNavigationParams)
+  const hasParams = Object.keys(normalizedParams).length > 0
+
+  if (cloned.kind === 'record') {
+    return {
+      ...cloned,
+      ...(hasParams ? { params: normalizedParams } : {}),
+    }
+  }
+
+  return {
+    ...cloned,
+    ...(cloned.applicationId === undefined ? {} : { applicationId: cloned.applicationId }),
+    kind: 'app',
+    ...(hasParams ? { params: normalizedParams } : {}),
+  } as SpaceContext
+}
+
+export function isSpaceContext(value: unknown): value is WireSpaceContext {
   if (!isObjectRecord(value))
     return false
 
@@ -349,7 +440,10 @@ export function isSpaceContext(value: unknown): value is SpaceContext {
   if (value.tenant !== undefined && !isContextTenant(value.tenant))
     return false
 
-  if (value.kind === 'standalone') {
+  if (value.params !== undefined && !isObjectRecord(value.params))
+    return false
+
+  if (value.kind === 'app' || value.kind === 'standalone') {
     return value.applicationId === undefined || isNonBlankString(value.applicationId)
   }
 
