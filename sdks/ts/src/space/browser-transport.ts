@@ -82,14 +82,17 @@ export function createMessagePortTransport(
     }
 
     if (envelope.type === 'SPACE_RECORD_FORM_REQUEST' && formLifecycleEnabled) {
-      const request = message as Partial<{ id: unknown, operation: unknown, sessionId: unknown, values: unknown }>
+      const request = message as Partial<{ id: unknown, operation: unknown, optional: unknown, sessionId: unknown, values: unknown }>
       if (typeof request.id !== 'string' || !request.id || typeof request.sessionId !== 'string' || !request.sessionId)
         return
       const { id, sessionId } = request
       Promise.resolve().then(async () => {
         const handlers = formLifecycles.get(sessionId)
-        if (!handlers?.size)
+        if (!handlers?.size) {
+          if (request.operation === 'check' && request.optional === true)
+            return { busy: false, dirty: false }
           throw new Error('The managed record session is unavailable.')
+        }
         const check = () => {
           const states = [...handlers].map(handler => handler.check())
           return { busy: activeFormRequests.has(sessionId) || states.some(state => state.busy), dirty: states.some(state => state.dirty) }
