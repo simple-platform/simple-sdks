@@ -3,6 +3,7 @@ import type {
   BoardMoveRequestV1,
   BoardProps,
   DataGridProps,
+  GalleryViewProps,
   ListViewProps,
   RecordSourceV1,
   RecordViewPresetV1,
@@ -16,6 +17,7 @@ import {
   validateBoardPresetV1,
   validateControlledFilterPropsV1,
   validateDataGridPresetV1,
+  validateGalleryPresetV1,
   validateListPresetV1,
   validateRecordSourceV1,
 } from '../contracts/views.js'
@@ -25,6 +27,7 @@ import { getManagedUiBridge } from './record-bridge.js'
 
 export type ViewComponentKind
   = | 'board'
+    | 'gallery'
     | 'list'
     | 'table'
 
@@ -89,6 +92,10 @@ function validateRecordViewProps(props: GenericRecordViewProps): void {
   if (props.showNewRecord !== undefined && typeof props.showNewRecord !== 'boolean')
     throw new RecordViewContractError('showNewRecord must be a boolean.')
   switch (props.viewKind) {
+    case 'gallery':
+      validateGalleryPresetV1(props.preset)
+      validateControlledFilterPropsV1(props)
+      break
     case 'list':
       validateListPresetV1(props.preset)
       validateControlledFilterPropsV1(props)
@@ -369,6 +376,10 @@ function RecordViewAdapter(props: GenericRecordViewProps) {
       />
     </>
   )
+}
+
+export function GalleryView(props: GalleryViewProps) {
+  return <RecordViewAdapter {...props} viewKind="gallery" />
 }
 
 export function ListView(props: ListViewProps) {

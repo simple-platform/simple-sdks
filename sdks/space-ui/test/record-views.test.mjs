@@ -146,7 +146,9 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:list'))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:check'))
   assert.ok(Array.isArray(contracts.RECORD_VIEW_KINDS))
-  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'inbox', 'list', 'table'])
+  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'gallery', 'inbox', 'list', 'table'])
+  assert.deepEqual(contracts.RECORD_VIEW_DENSITIES, ['compact', 'standard', 'spacious'])
+  assert.deepEqual(contracts.RECORD_VIEW_TIME_FORMATS, ['relative', 'absolute'])
 
   assert.equal(typeof contracts.validateRecordSource, 'function')
   assert.equal(typeof contracts.validateTableRecordSource, 'function')
@@ -160,6 +162,7 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.equal(typeof contracts.validateFilterExpression, 'undefined')
   assert.equal(typeof contracts.validateRecordTileLayout, 'function')
   assert.equal(typeof contracts.validateRecordViewPreset, 'function')
+  assert.equal(typeof contracts.validateGalleryPreset, 'function')
   assert.equal(typeof contracts.validateListPreset, 'function')
   assert.equal(typeof contracts.validateDataGridPreset, 'function')
   assert.equal(typeof contracts.validateBoardPreset, 'function')

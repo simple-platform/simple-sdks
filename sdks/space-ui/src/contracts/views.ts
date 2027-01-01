@@ -102,7 +102,13 @@ export interface RecordTileLayoutV1 {
   visual?: RecordTileVisualV1
 }
 
-export const RECORD_VIEW_KINDS_V1 = ['board', 'inbox', 'list', 'table'] as const
+export const RECORD_VIEW_DENSITIES_V1 = ['compact', 'standard', 'spacious'] as const
+export type RecordViewDensityV1 = typeof RECORD_VIEW_DENSITIES_V1[number]
+
+export const RECORD_VIEW_TIME_FORMATS_V1 = ['relative', 'absolute'] as const
+export type RecordViewTimeFormatV1 = typeof RECORD_VIEW_TIME_FORMATS_V1[number]
+
+export const RECORD_VIEW_KINDS_V1 = ['board', 'gallery', 'inbox', 'list', 'table'] as const
 export type RecordViewKindV1 = typeof RECORD_VIEW_KINDS_V1[number]
 
 export interface RecordViewPresetBaseV1 extends PresetBaseV1 {
@@ -111,9 +117,19 @@ export interface RecordViewPresetBaseV1 extends PresetBaseV1 {
   orderBy?: RecordSortV1[]
 }
 
-export type ListPresetV1 = RecordViewPresetBaseV1 & {
+export type GalleryPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     tile: RecordTileLayoutV1
+  }
+  kind: 'gallery'
+}
+
+export type ListPresetV1 = RecordViewPresetBaseV1 & {
+  config: {
+    density?: RecordViewDensityV1
+    summaries?: RecordViewSummaryV1[]
+    tile: RecordTileLayoutV1
+    timeFormat?: RecordViewTimeFormatV1
   }
   kind: 'list'
 }
@@ -121,7 +137,10 @@ export type ListPresetV1 = RecordViewPresetBaseV1 & {
 export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     columns: Array<{ fieldName: string, width?: number }>
+    density?: RecordViewDensityV1
+    summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
+    timeFormat?: RecordViewTimeFormatV1
   }
   kind: 'table'
 }
@@ -146,6 +165,7 @@ export type InboxPresetV1 = RecordViewPresetBaseV1 & {
 
 export type RecordViewPresetV1
   = | DataGridPresetV1
+    | GalleryPresetV1
     | InboxPresetV1
     | BoardPresetV1
     | ListPresetV1
@@ -169,6 +189,7 @@ export interface RecordViewPropsV1<TPreset extends RecordViewPresetV1> {
   source: RecordSourceV1
 }
 
+export type GalleryViewProps = RecordViewPropsV1<GalleryPresetV1> & ControlledFilterPropsV1
 export type ListViewProps = RecordViewPropsV1<ListPresetV1> & ControlledFilterPropsV1
 export type DataGridProps = RecordViewPropsV1<DataGridPresetV1> & ControlledFilterPropsV1
 export interface BoardMoveRequestV1 {
@@ -551,6 +572,54 @@ function validateOrderBy(orderBy: unknown): RecordSortV1[] | undefined {
   return sorts
 }
 
+function validateDensity(value: unknown): RecordViewDensityV1 | undefined {
+  if (value === undefined)
+    return undefined
+  if (!RECORD_VIEW_DENSITIES_V1.includes(value as RecordViewDensityV1)) {
+    throw new RecordViewContractError('Preset density must be compact, standard, or spacious.')
+  }
+  return value as RecordViewDensityV1
+}
+
+function validateTimeFormat(value: unknown): RecordViewTimeFormatV1 | undefined {
+  if (value === undefined)
+    return undefined
+  if (!RECORD_VIEW_TIME_FORMATS_V1.includes(value as RecordViewTimeFormatV1)) {
+    throw new RecordViewContractError('Preset timeFormat must be relative or absolute.')
+  }
+  return value as RecordViewTimeFormatV1
+}
+
+export function validateGalleryPresetV1(value: unknown): GalleryPresetV1 {
+  const base = validatePresetBase(value)
+  const obj = value as Record<string, unknown>
+  if (obj.kind !== 'gallery') {
+    throw new RecordViewContractError(`Gallery preset kind must be 'gallery', got ${String(obj.kind)}.`)
+  }
+  if (!isPlainObject(obj.config)) {
+    throw new RecordViewContractError('Gallery preset config must be an object.')
+  }
+  const tile = validateRecordTileLayoutV1(obj.config.tile)
+  assertOnlyKeys(obj.config, ['tile'], 'Gallery preset config')
+  return {
+    ...base,
+    config: {
+      tile,
+    },
+    kind: 'gallery',
+  }
+}
+
+export function isGalleryPresetV1(value: unknown): value is GalleryPresetV1 {
+  try {
+    validateGalleryPresetV1(value)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
 export function validateListPresetV1(value: unknown): ListPresetV1 {
   const base = validatePresetBase(value)
   const obj = value as Record<string, unknown>
@@ -560,12 +629,18 @@ export function validateListPresetV1(value: unknown): ListPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('List preset config must be an object.')
   }
+  assertOnlyKeys(obj.config, ['density', 'summaries', 'tile', 'timeFormat'], 'List preset config')
   const tile = validateRecordTileLayoutV1(obj.config.tile)
-  assertOnlyKeys(obj.config, ['tile'], 'List preset config')
+  const density = validateDensity(obj.config.density)
+  const timeFormat = validateTimeFormat(obj.config.timeFormat)
+  const summaries = validateRecordViewSummariesV1(obj.config.summaries)
   return {
     ...base,
     config: {
+      ...(density ? { density } : {}),
+      ...(summaries ? { summaries } : {}),
       tile,
+      ...(timeFormat ? { timeFormat } : {}),
     },
     kind: 'list',
   }
@@ -590,7 +665,7 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('DataGrid preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['columns', 'tile'], 'DataGrid preset config')
+  assertOnlyKeys(obj.config, ['columns', 'density', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
   if (!Array.isArray(obj.config.columns) || obj.config.columns.length === 0 || obj.config.columns.length > MAX_VIEW_FIELDS) {
     throw new RecordViewContractError(`DataGrid preset columns must contain 1 to ${MAX_VIEW_FIELDS} columns.`)
   }
@@ -613,11 +688,17 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (new Set(columns.map(column => column.fieldName)).size !== columns.length)
     throw new RecordViewContractError('DataGrid columns cannot contain duplicate fields.')
   const tile = obj.config.tile !== undefined ? validateRecordTileLayoutV1(obj.config.tile) : undefined
+  const density = validateDensity(obj.config.density)
+  const timeFormat = validateTimeFormat(obj.config.timeFormat)
+  const summaries = validateRecordViewSummariesV1(obj.config.summaries)
   return {
     ...base,
     config: {
       columns,
+      ...(density ? { density } : {}),
+      ...(summaries ? { summaries } : {}),
       ...(tile ? { tile } : {}),
+      ...(timeFormat ? { timeFormat } : {}),
     },
     kind: 'table',
   }
@@ -760,6 +841,8 @@ export function validateRecordViewPresetV1(value: unknown): RecordViewPresetV1 {
     throw new RecordViewContractError('Preset must be an object.')
   }
   switch (value.kind) {
+    case 'gallery':
+      return validateGalleryPresetV1(value)
     case 'list':
       return validateListPresetV1(value)
     case 'table':
