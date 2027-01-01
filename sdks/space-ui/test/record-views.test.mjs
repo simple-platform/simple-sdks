@@ -146,9 +146,24 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:list'))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:check'))
   assert.ok(Array.isArray(contracts.RECORD_VIEW_KINDS))
-  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline', 'tree'])
+  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'])
   assert.deepEqual(contracts.RECORD_VIEW_DENSITIES, ['compact', 'standard', 'spacious'])
   assert.deepEqual(contracts.RECORD_VIEW_TIME_FORMATS, ['relative', 'absolute'])
+  assert.deepEqual(
+    contracts.validateDataGridPreset({
+      config: { columns: [{ fieldName: 'name' }], groupBy: ['department', 'workflow_stage'] },
+      id: 'multi-group',
+      kind: 'table',
+      title: 'Multi-level grouped',
+    }).config.groupBy,
+    ['department', 'workflow_stage'],
+  )
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: { columns: [{ fieldName: 'name' }], groupBy: ['a', 'b', 'c', 'd'] },
+    id: 'too-many-groups',
+    kind: 'table',
+    title: 'Too many',
+  }), /between 1 and 3/)
 
   assert.equal(typeof contracts.validateRecordSource, 'function')
   assert.equal(typeof contracts.validateTableRecordSource, 'function')
@@ -169,7 +184,6 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.equal(typeof contracts.validateBoardPreset, 'function')
   assert.equal(typeof contracts.validateInboxPreset, 'function')
   assert.equal(typeof contracts.validateTimelinePreset, 'function')
-  assert.equal(typeof contracts.validateTreePreset, 'function')
   assert.equal(typeof contracts.validateViewPresetSet, 'function')
   assert.equal(typeof contracts.validateControlledFilterProps, 'function')
   assert.ok(Object.keys(contracts).every(name => !name.endsWith('V1')), 'public contract exports should not expose implementation version suffixes')

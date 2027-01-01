@@ -10,7 +10,6 @@ import type {
   RecordViewPresetV1,
   RecordWhere,
   TimelineViewProps,
-  TreeViewProps,
   ViewItemReferenceV1,
 } from '../contracts/views.js'
 import type { ManagedUiBridge } from './record-bridge.js'
@@ -25,7 +24,6 @@ import {
   validateListPresetV1,
   validateRecordSourceV1,
   validateTimelinePresetV1,
-  validateTreePresetV1,
 } from '../contracts/views.js'
 import { loadRuntime, RuntimeLoadError } from '../runtime.js'
 import { waitForElementMount } from './mount-boundary.js'
@@ -38,7 +36,6 @@ export type ViewComponentKind
     | 'list'
     | 'table'
     | 'timeline'
-    | 'tree'
 
 interface RuntimeRecordViewElement extends HTMLElement {
   applyProperties?: (properties: RuntimeRecordViewProperties) => void
@@ -119,10 +116,6 @@ function validateRecordViewProps(props: GenericRecordViewProps): void {
       break
     case 'timeline':
       validateTimelinePresetV1(props.preset)
-      validateControlledFilterPropsV1(props)
-      break
-    case 'tree':
-      validateTreePresetV1(props.preset)
       validateControlledFilterPropsV1(props)
       break
     case 'board':
@@ -421,8 +414,4 @@ export function Board(props: BoardProps) {
 
 export function TimelineView(props: TimelineViewProps) {
   return <RecordViewAdapter {...props} viewKind="timeline" />
-}
-
-export function TreeView(props: TreeViewProps) {
-  return <RecordViewAdapter {...props} viewKind="tree" />
 }

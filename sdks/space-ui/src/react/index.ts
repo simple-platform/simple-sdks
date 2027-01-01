@@ -17,8 +17,6 @@ export type {
   RecordViewTimeFormat,
   TimelinePreset,
   TimelineViewProps,
-  TreePreset,
-  TreeViewProps,
 } from '../contracts/index.js'
 
 export { RecordActivity, type RecordActivityProps } from './record-activity.js'
@@ -31,6 +29,5 @@ export {
   GalleryView,
   ListView,
   TimelineView,
-  TreeView,
 } from './record-view.js'
 export { StatusBadge, type StatusBadgeProps } from './status-badge.js'

@@ -108,7 +108,7 @@ export type RecordViewDensityV1 = typeof RECORD_VIEW_DENSITIES_V1[number]
 export const RECORD_VIEW_TIME_FORMATS_V1 = ['relative', 'absolute'] as const
 export type RecordViewTimeFormatV1 = typeof RECORD_VIEW_TIME_FORMATS_V1[number]
 
-export const RECORD_VIEW_KINDS_V1 = ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline', 'tree'] as const
+export const RECORD_VIEW_KINDS_V1 = ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'] as const
 export type RecordViewKindV1 = typeof RECORD_VIEW_KINDS_V1[number]
 
 export interface RecordViewPresetBaseV1 extends PresetBaseV1 {
@@ -139,7 +139,7 @@ export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     columns: Array<{ fieldName: string, width?: number }>
     density?: RecordViewDensityV1
-    groupBy?: string
+    groupBy?: string | string[]
     summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
     timeFormat?: RecordViewTimeFormatV1
@@ -164,14 +164,6 @@ export type TimelinePresetV1 = RecordViewPresetBaseV1 & {
     tile: RecordTileLayoutV1
   }
   kind: 'timeline'
-}
-
-export type TreePresetV1 = RecordViewPresetBaseV1 & {
-  config: {
-    parentFieldName: string
-    tile: RecordTileLayoutV1
-  }
-  kind: 'tree'
 }
 
 export type BoardPresetV1 = RecordViewPresetBaseV1 & {
@@ -200,7 +192,6 @@ export type RecordViewPresetV1
     | InboxPresetV1
     | ListPresetV1
     | TimelinePresetV1
-    | TreePresetV1
 
 export type ViewPresetSetV1 = PresetSetV1<RecordViewPresetV1>
 
@@ -226,7 +217,6 @@ export type GalleryViewProps = RecordViewPropsV1<GalleryPresetV1> & ControlledFi
 export type ListViewProps = RecordViewPropsV1<ListPresetV1> & ControlledFilterPropsV1
 export type DataGridProps = RecordViewPropsV1<DataGridPresetV1> & ControlledFilterPropsV1
 export type TimelineViewProps = RecordViewPropsV1<TimelinePresetV1> & ControlledFilterPropsV1
-export type TreeViewProps = RecordViewPropsV1<TreePresetV1> & ControlledFilterPropsV1
 export interface BoardMoveRequestV1 {
   from: string | null
   item: ViewItemReferenceV1
@@ -730,9 +720,29 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   const density = validateDensity(obj.config.density)
   const timeFormat = validateTimeFormat(obj.config.timeFormat)
   const summaries = validateRecordViewSummariesV1(obj.config.summaries)
-  if (obj.config.groupBy !== undefined && (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200))
-    throw new RecordViewContractError('DataGrid preset groupBy must be a non-empty string of at most 200 characters.')
-  const groupBy = obj.config.groupBy as string | undefined
+  let groupBy: string | string[] | undefined
+  if (obj.config.groupBy !== undefined) {
+    if (typeof obj.config.groupBy === 'string') {
+      if (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200)
+        throw new RecordViewContractError('DataGrid preset groupBy must be a non-empty string of at most 200 characters.')
+      groupBy = obj.config.groupBy
+    }
+    else if (Array.isArray(obj.config.groupBy)) {
+      if (obj.config.groupBy.length === 0 || obj.config.groupBy.length > 3)
+        throw new RecordViewContractError('DataGrid preset groupBy array must contain between 1 and 3 field names.')
+      const names = obj.config.groupBy.map((item) => {
+        if (!isNonEmptyString(item) || item.length > 200)
+          throw new RecordViewContractError('DataGrid preset groupBy entries must be non-empty strings of at most 200 characters.')
+        return item
+      })
+      if (new Set(names).size !== names.length)
+        throw new RecordViewContractError('DataGrid preset groupBy cannot contain duplicate fields.')
+      groupBy = names
+    }
+    else {
+      throw new RecordViewContractError('DataGrid preset groupBy must be a string or an array of up to 3 field names.')
+    }
+  }
   return {
     ...base,
     config: {
@@ -954,39 +964,6 @@ export function isTimelinePresetV1(value: unknown): value is TimelinePresetV1 {
   }
 }
 
-export function validateTreePresetV1(value: unknown): TreePresetV1 {
-  const base = validatePresetBase(value)
-  const obj = value as Record<string, unknown>
-  if (obj.kind !== 'tree') {
-    throw new RecordViewContractError(`Tree preset kind must be 'tree', got ${String(obj.kind)}.`)
-  }
-  if (!isPlainObject(obj.config)) {
-    throw new RecordViewContractError('Tree preset config must be an object.')
-  }
-  assertOnlyKeys(obj.config, ['parentFieldName', 'tile'], 'Tree preset config')
-  if (!isNonEmptyString(obj.config.parentFieldName) || obj.config.parentFieldName.length > 200)
-    throw new RecordViewContractError('Tree preset parentFieldName must be a non-empty string of at most 200 characters.')
-  const tile = validateRecordTileLayoutV1(obj.config.tile)
-  return {
-    ...base,
-    config: {
-      parentFieldName: obj.config.parentFieldName,
-      tile,
-    },
-    kind: 'tree',
-  }
-}
-
-export function isTreePresetV1(value: unknown): value is TreePresetV1 {
-  try {
-    validateTreePresetV1(value)
-    return true
-  }
-  catch {
-    return false
-  }
-}
-
 export function validateRecordViewPresetV1(value: unknown): RecordViewPresetV1 {
   if (!isPlainObject(value)) {
     throw new RecordViewContractError('Preset must be an object.')
@@ -1006,8 +983,6 @@ export function validateRecordViewPresetV1(value: unknown): RecordViewPresetV1 {
       return validateDataGridPresetV1(value)
     case 'timeline':
       return validateTimelinePresetV1(value)
-    case 'tree':
-      return validateTreePresetV1(value)
     default:
       throw new RecordViewContractError(`Unknown record view preset kind: ${String(value.kind)}.`)
   }

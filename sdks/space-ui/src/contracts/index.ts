@@ -18,7 +18,6 @@ export {
   isRecordTileLayoutV1 as isRecordTileLayout,
   isRecordViewPresetV1 as isRecordViewPreset,
   isTimelinePresetV1 as isTimelinePreset,
-  isTreePresetV1 as isTreePreset,
   isViewItemReferenceV1 as isViewItemReference,
   isViewPresetSetV1 as isViewPresetSet,
   NUMERIC_AGGREGATE_OPERATIONS_V1 as NUMERIC_AGGREGATE_OPERATIONS,
@@ -42,7 +41,6 @@ export {
   validateRecordViewPresetV1 as validateRecordViewPreset,
   validateTableRecordSourceV1 as validateTableRecordSource,
   validateTimelinePresetV1 as validateTimelinePreset,
-  validateTreePresetV1 as validateTreePreset,
   validateViewItemReferenceV1 as validateViewItemReference,
   validateViewPresetSetV1 as validateViewPresetSet,
 } from './views.js'
@@ -83,8 +81,6 @@ export type {
   TableRecordSourceV1 as TableRecordSource,
   TimelinePresetV1 as TimelinePreset,
   TimelineViewProps,
-  TreePresetV1 as TreePreset,
-  TreeViewProps,
   ViewItemReferenceV1 as ViewItemReference,
   ViewPresetSetV1 as ViewPresetSet,
 } from './views.js'
