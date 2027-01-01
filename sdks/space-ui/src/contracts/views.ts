@@ -108,7 +108,7 @@ export type RecordViewDensityV1 = typeof RECORD_VIEW_DENSITIES_V1[number]
 export const RECORD_VIEW_TIME_FORMATS_V1 = ['relative', 'absolute'] as const
 export type RecordViewTimeFormatV1 = typeof RECORD_VIEW_TIME_FORMATS_V1[number]
 
-export const RECORD_VIEW_KINDS_V1 = ['board', 'gallery', 'inbox', 'list', 'table'] as const
+export const RECORD_VIEW_KINDS_V1 = ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline', 'tree'] as const
 export type RecordViewKindV1 = typeof RECORD_VIEW_KINDS_V1[number]
 
 export interface RecordViewPresetBaseV1 extends PresetBaseV1 {
@@ -127,6 +127,7 @@ export type GalleryPresetV1 = RecordViewPresetBaseV1 & {
 export type ListPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     density?: RecordViewDensityV1
+    groupBy?: string
     summaries?: RecordViewSummaryV1[]
     tile: RecordTileLayoutV1
     timeFormat?: RecordViewTimeFormatV1
@@ -138,11 +139,39 @@ export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     columns: Array<{ fieldName: string, width?: number }>
     density?: RecordViewDensityV1
+    groupBy?: string
     summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
     timeFormat?: RecordViewTimeFormatV1
   }
   kind: 'table'
+}
+
+export type CalendarPresetV1 = RecordViewPresetBaseV1 & {
+  config: {
+    dateFieldName: string
+    endDateFieldName?: string
+    tile: RecordTileLayoutV1
+  }
+  kind: 'calendar'
+}
+
+export type TimelinePresetV1 = RecordViewPresetBaseV1 & {
+  config: {
+    endDateFieldName: string
+    laneFieldName?: string
+    startDateFieldName: string
+    tile: RecordTileLayoutV1
+  }
+  kind: 'timeline'
+}
+
+export type TreePresetV1 = RecordViewPresetBaseV1 & {
+  config: {
+    parentFieldName: string
+    tile: RecordTileLayoutV1
+  }
+  kind: 'tree'
 }
 
 export type BoardPresetV1 = RecordViewPresetBaseV1 & {
@@ -164,11 +193,14 @@ export type InboxPresetV1 = RecordViewPresetBaseV1 & {
 }
 
 export type RecordViewPresetV1
-  = | DataGridPresetV1
+  = | BoardPresetV1
+    | CalendarPresetV1
+    | DataGridPresetV1
     | GalleryPresetV1
     | InboxPresetV1
-    | BoardPresetV1
     | ListPresetV1
+    | TimelinePresetV1
+    | TreePresetV1
 
 export type ViewPresetSetV1 = PresetSetV1<RecordViewPresetV1>
 
@@ -189,9 +221,12 @@ export interface RecordViewPropsV1<TPreset extends RecordViewPresetV1> {
   source: RecordSourceV1
 }
 
+export type CalendarViewProps = RecordViewPropsV1<CalendarPresetV1> & ControlledFilterPropsV1
 export type GalleryViewProps = RecordViewPropsV1<GalleryPresetV1> & ControlledFilterPropsV1
 export type ListViewProps = RecordViewPropsV1<ListPresetV1> & ControlledFilterPropsV1
 export type DataGridProps = RecordViewPropsV1<DataGridPresetV1> & ControlledFilterPropsV1
+export type TimelineViewProps = RecordViewPropsV1<TimelinePresetV1> & ControlledFilterPropsV1
+export type TreeViewProps = RecordViewPropsV1<TreePresetV1> & ControlledFilterPropsV1
 export interface BoardMoveRequestV1 {
   from: string | null
   item: ViewItemReferenceV1
@@ -629,15 +664,19 @@ export function validateListPresetV1(value: unknown): ListPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('List preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['density', 'summaries', 'tile', 'timeFormat'], 'List preset config')
+  assertOnlyKeys(obj.config, ['density', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'List preset config')
   const tile = validateRecordTileLayoutV1(obj.config.tile)
   const density = validateDensity(obj.config.density)
   const timeFormat = validateTimeFormat(obj.config.timeFormat)
   const summaries = validateRecordViewSummariesV1(obj.config.summaries)
+  if (obj.config.groupBy !== undefined && (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200))
+    throw new RecordViewContractError('List preset groupBy must be a non-empty string of at most 200 characters.')
+  const groupBy = obj.config.groupBy as string | undefined
   return {
     ...base,
     config: {
       ...(density ? { density } : {}),
+      ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       tile,
       ...(timeFormat ? { timeFormat } : {}),
@@ -665,7 +704,7 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('DataGrid preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['columns', 'density', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
+  assertOnlyKeys(obj.config, ['columns', 'density', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
   if (!Array.isArray(obj.config.columns) || obj.config.columns.length === 0 || obj.config.columns.length > MAX_VIEW_FIELDS) {
     throw new RecordViewContractError(`DataGrid preset columns must contain 1 to ${MAX_VIEW_FIELDS} columns.`)
   }
@@ -691,11 +730,15 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   const density = validateDensity(obj.config.density)
   const timeFormat = validateTimeFormat(obj.config.timeFormat)
   const summaries = validateRecordViewSummariesV1(obj.config.summaries)
+  if (obj.config.groupBy !== undefined && (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200))
+    throw new RecordViewContractError('DataGrid preset groupBy must be a non-empty string of at most 200 characters.')
+  const groupBy = obj.config.groupBy as string | undefined
   return {
     ...base,
     config: {
       columns,
       ...(density ? { density } : {}),
+      ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       ...(tile ? { tile } : {}),
       ...(timeFormat ? { timeFormat } : {}),
@@ -836,21 +879,135 @@ export function isInboxPresetV1(value: unknown): value is InboxPresetV1 {
   }
 }
 
+export function validateCalendarPresetV1(value: unknown): CalendarPresetV1 {
+  const base = validatePresetBase(value)
+  const obj = value as Record<string, unknown>
+  if (obj.kind !== 'calendar') {
+    throw new RecordViewContractError(`Calendar preset kind must be 'calendar', got ${String(obj.kind)}.`)
+  }
+  if (!isPlainObject(obj.config)) {
+    throw new RecordViewContractError('Calendar preset config must be an object.')
+  }
+  assertOnlyKeys(obj.config, ['dateFieldName', 'endDateFieldName', 'tile'], 'Calendar preset config')
+  if (!isNonEmptyString(obj.config.dateFieldName) || obj.config.dateFieldName.length > 200)
+    throw new RecordViewContractError('Calendar preset dateFieldName must be a non-empty string of at most 200 characters.')
+  if (obj.config.endDateFieldName !== undefined && (!isNonEmptyString(obj.config.endDateFieldName) || obj.config.endDateFieldName.length > 200))
+    throw new RecordViewContractError('Calendar preset endDateFieldName must be a non-empty string of at most 200 characters.')
+  const tile = validateRecordTileLayoutV1(obj.config.tile)
+  return {
+    ...base,
+    config: {
+      dateFieldName: obj.config.dateFieldName,
+      ...(obj.config.endDateFieldName ? { endDateFieldName: obj.config.endDateFieldName as string } : {}),
+      tile,
+    },
+    kind: 'calendar',
+  }
+}
+
+export function isCalendarPresetV1(value: unknown): value is CalendarPresetV1 {
+  try {
+    validateCalendarPresetV1(value)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function validateTimelinePresetV1(value: unknown): TimelinePresetV1 {
+  const base = validatePresetBase(value)
+  const obj = value as Record<string, unknown>
+  if (obj.kind !== 'timeline') {
+    throw new RecordViewContractError(`Timeline preset kind must be 'timeline', got ${String(obj.kind)}.`)
+  }
+  if (!isPlainObject(obj.config)) {
+    throw new RecordViewContractError('Timeline preset config must be an object.')
+  }
+  assertOnlyKeys(obj.config, ['endDateFieldName', 'laneFieldName', 'startDateFieldName', 'tile'], 'Timeline preset config')
+  if (!isNonEmptyString(obj.config.startDateFieldName) || obj.config.startDateFieldName.length > 200)
+    throw new RecordViewContractError('Timeline preset startDateFieldName must be a non-empty string of at most 200 characters.')
+  if (!isNonEmptyString(obj.config.endDateFieldName) || obj.config.endDateFieldName.length > 200)
+    throw new RecordViewContractError('Timeline preset endDateFieldName must be a non-empty string of at most 200 characters.')
+  if (obj.config.laneFieldName !== undefined && (!isNonEmptyString(obj.config.laneFieldName) || obj.config.laneFieldName.length > 200))
+    throw new RecordViewContractError('Timeline preset laneFieldName must be a non-empty string of at most 200 characters.')
+  const tile = validateRecordTileLayoutV1(obj.config.tile)
+  return {
+    ...base,
+    config: {
+      endDateFieldName: obj.config.endDateFieldName,
+      ...(obj.config.laneFieldName ? { laneFieldName: obj.config.laneFieldName as string } : {}),
+      startDateFieldName: obj.config.startDateFieldName,
+      tile,
+    },
+    kind: 'timeline',
+  }
+}
+
+export function isTimelinePresetV1(value: unknown): value is TimelinePresetV1 {
+  try {
+    validateTimelinePresetV1(value)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function validateTreePresetV1(value: unknown): TreePresetV1 {
+  const base = validatePresetBase(value)
+  const obj = value as Record<string, unknown>
+  if (obj.kind !== 'tree') {
+    throw new RecordViewContractError(`Tree preset kind must be 'tree', got ${String(obj.kind)}.`)
+  }
+  if (!isPlainObject(obj.config)) {
+    throw new RecordViewContractError('Tree preset config must be an object.')
+  }
+  assertOnlyKeys(obj.config, ['parentFieldName', 'tile'], 'Tree preset config')
+  if (!isNonEmptyString(obj.config.parentFieldName) || obj.config.parentFieldName.length > 200)
+    throw new RecordViewContractError('Tree preset parentFieldName must be a non-empty string of at most 200 characters.')
+  const tile = validateRecordTileLayoutV1(obj.config.tile)
+  return {
+    ...base,
+    config: {
+      parentFieldName: obj.config.parentFieldName,
+      tile,
+    },
+    kind: 'tree',
+  }
+}
+
+export function isTreePresetV1(value: unknown): value is TreePresetV1 {
+  try {
+    validateTreePresetV1(value)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
 export function validateRecordViewPresetV1(value: unknown): RecordViewPresetV1 {
   if (!isPlainObject(value)) {
     throw new RecordViewContractError('Preset must be an object.')
   }
   switch (value.kind) {
+    case 'board':
+      return validateBoardPresetV1(value)
+    case 'calendar':
+      return validateCalendarPresetV1(value)
     case 'gallery':
       return validateGalleryPresetV1(value)
+    case 'inbox':
+      return validateInboxPresetV1(value)
     case 'list':
       return validateListPresetV1(value)
     case 'table':
       return validateDataGridPresetV1(value)
-    case 'board':
-      return validateBoardPresetV1(value)
-    case 'inbox':
-      return validateInboxPresetV1(value)
+    case 'timeline':
+      return validateTimelinePresetV1(value)
+    case 'tree':
+      return validateTreePresetV1(value)
     default:
       throw new RecordViewContractError(`Unknown record view preset kind: ${String(value.kind)}.`)
   }
