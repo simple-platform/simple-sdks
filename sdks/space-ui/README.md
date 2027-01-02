@@ -37,16 +37,16 @@ by itself.
 
 `@simpleplatform/ui-kit` exposes explicit subpath entries in `package.json`:
 
-| Subpath                                                         | Contents                                                                                       |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                           |
+| Subpath                                                         | Contents                                                                                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                                                                          |
 | `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `GalleryView`, `DataGrid`, `Board`, `CalendarView`, `TimelineView`) |
-| `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                   |
-| `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                  |
-| `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                         |
-| `@simpleplatform/ui-kit/tokens`                                 | TypeScript constants for the 131 canonical `--simple-*` theme tokens                           |
-| `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                            |
-| `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts        |
+| `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                                                                  |
+| `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                                                                 |
+| `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                                                                        |
+| `@simpleplatform/ui-kit/tokens`                                 | TypeScript constants for the 131 canonical `--simple-*` theme tokens                                                                          |
+| `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                                                                           |
+| `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts                                                       |
 
 Peer dependencies: `react >=18.3.0 <20` (React 18.3 and React 19) and `@simpleplatform/sdk ^5.0.0`.
 
