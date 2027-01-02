@@ -13,7 +13,6 @@ export type {
   ListViewProps,
   RecordViewPreset,
   RecordViewProps,
-  RecordViewTimeFormat,
   TimelinePreset,
   TimelineViewProps,
 } from '../contracts/index.js'

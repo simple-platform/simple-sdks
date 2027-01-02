@@ -103,9 +103,6 @@ export interface RecordTileLayoutV1 {
   visual?: RecordTileVisualV1
 }
 
-export const RECORD_VIEW_TIME_FORMATS_V1 = ['relative', 'absolute'] as const
-export type RecordViewTimeFormatV1 = typeof RECORD_VIEW_TIME_FORMATS_V1[number]
-
 export const RECORD_VIEW_KINDS_V1 = ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'] as const
 export type RecordViewKindV1 = typeof RECORD_VIEW_KINDS_V1[number]
 
@@ -127,7 +124,6 @@ export type ListPresetV1 = RecordViewPresetBaseV1 & {
     groupBy?: string
     summaries?: RecordViewSummaryV1[]
     tile: RecordTileLayoutV1
-    timeFormat?: RecordViewTimeFormatV1
   }
   kind: 'list'
 }
@@ -135,18 +131,17 @@ export type ListPresetV1 = RecordViewPresetBaseV1 & {
 export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     columns: Array<{ fieldName: string }>
-    groupBy?: string | string[]
+    groupBy?: string[]
     summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
-    timeFormat?: RecordViewTimeFormatV1
   }
   kind: 'table'
 }
 
 export type CalendarPresetV1 = RecordViewPresetBaseV1 & {
   config: {
-    dateFieldName: string
     endDateFieldName?: string
+    startDateFieldName: string
     tile: RecordTileLayoutV1
   }
   kind: 'calendar'
@@ -593,15 +588,6 @@ function validateOrderBy(orderBy: unknown): RecordSortV1[] | undefined {
   return sorts
 }
 
-function validateTimeFormat(value: unknown): RecordViewTimeFormatV1 | undefined {
-  if (value === undefined)
-    return undefined
-  if (!RECORD_VIEW_TIME_FORMATS_V1.includes(value as RecordViewTimeFormatV1)) {
-    throw new RecordViewContractError('Preset timeFormat must be relative or absolute.')
-  }
-  return value as RecordViewTimeFormatV1
-}
-
 export function validateGalleryPresetV1(value: unknown): GalleryPresetV1 {
   const base = validatePresetBase(value)
   const obj = value as Record<string, unknown>
@@ -641,9 +627,8 @@ export function validateListPresetV1(value: unknown): ListPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('List preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['groupBy', 'summaries', 'tile', 'timeFormat'], 'List preset config')
+  assertOnlyKeys(obj.config, ['groupBy', 'summaries', 'tile'], 'List preset config')
   const tile = validateRecordTileLayoutV1(obj.config.tile)
-  const timeFormat = validateTimeFormat(obj.config.timeFormat)
   const summaries = validateRecordViewSummariesV1(obj.config.summaries, 'List')
   if (obj.config.groupBy !== undefined && (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200))
     throw new RecordViewContractError('List preset groupBy must be a non-empty string of at most 200 characters.')
@@ -654,7 +639,6 @@ export function validateListPresetV1(value: unknown): ListPresetV1 {
       ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       tile,
-      ...(timeFormat ? { timeFormat } : {}),
     },
     kind: 'list',
   }
@@ -679,7 +663,7 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('DataGrid preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['columns', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
+  assertOnlyKeys(obj.config, ['columns', 'groupBy', 'summaries', 'tile'], 'DataGrid preset config')
   if (!Array.isArray(obj.config.columns) || obj.config.columns.length === 0 || obj.config.columns.length > MAX_VIEW_FIELDS) {
     throw new RecordViewContractError(`DataGrid preset columns must contain 1 to ${MAX_VIEW_FIELDS} columns.`)
   }
@@ -698,30 +682,19 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (new Set(columns.map(column => column.fieldName)).size !== columns.length)
     throw new RecordViewContractError('DataGrid columns cannot contain duplicate fields.')
   const tile = obj.config.tile !== undefined ? validateRecordTileLayoutV1(obj.config.tile) : undefined
-  const timeFormat = validateTimeFormat(obj.config.timeFormat)
   const summaries = validateRecordViewSummariesV1(obj.config.summaries, 'DataGrid', { uniquePerField: true })
-  let groupBy: string | string[] | undefined
+  let groupBy: string[] | undefined
   if (obj.config.groupBy !== undefined) {
-    if (typeof obj.config.groupBy === 'string') {
-      if (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200)
-        throw new RecordViewContractError('DataGrid preset groupBy must be a non-empty string of at most 200 characters.')
-      groupBy = obj.config.groupBy
-    }
-    else if (Array.isArray(obj.config.groupBy)) {
-      if (obj.config.groupBy.length === 0 || obj.config.groupBy.length > 3)
-        throw new RecordViewContractError('DataGrid preset groupBy array must contain between 1 and 3 field names.')
-      const names = obj.config.groupBy.map((item) => {
-        if (!isNonEmptyString(item) || item.length > 200)
-          throw new RecordViewContractError('DataGrid preset groupBy entries must be non-empty strings of at most 200 characters.')
-        return item
-      })
-      if (new Set(names).size !== names.length)
-        throw new RecordViewContractError('DataGrid preset groupBy cannot contain duplicate fields.')
-      groupBy = names
-    }
-    else {
-      throw new RecordViewContractError('DataGrid preset groupBy must be a string or an array of up to 3 field names.')
-    }
+    if (!Array.isArray(obj.config.groupBy) || obj.config.groupBy.length === 0 || obj.config.groupBy.length > 3)
+      throw new RecordViewContractError('DataGrid preset groupBy must be an array of between 1 and 3 field names.')
+    const names = obj.config.groupBy.map((item) => {
+      if (!isNonEmptyString(item) || item.length > 200)
+        throw new RecordViewContractError('DataGrid preset groupBy entries must be non-empty strings of at most 200 characters.')
+      return item
+    })
+    if (new Set(names).size !== names.length)
+      throw new RecordViewContractError('DataGrid preset groupBy cannot contain duplicate fields.')
+    groupBy = names
   }
   return {
     ...base,
@@ -730,7 +703,6 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
       ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       ...(tile ? { tile } : {}),
-      ...(timeFormat ? { timeFormat } : {}),
     },
     kind: 'table',
   }
@@ -889,17 +861,17 @@ export function validateCalendarPresetV1(value: unknown): CalendarPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('Calendar preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['dateFieldName', 'endDateFieldName', 'tile'], 'Calendar preset config')
-  if (!isNonEmptyString(obj.config.dateFieldName) || obj.config.dateFieldName.length > 200)
-    throw new RecordViewContractError('Calendar preset dateFieldName must be a non-empty string of at most 200 characters.')
+  assertOnlyKeys(obj.config, ['endDateFieldName', 'startDateFieldName', 'tile'], 'Calendar preset config')
+  if (!isNonEmptyString(obj.config.startDateFieldName) || obj.config.startDateFieldName.length > 200)
+    throw new RecordViewContractError('Calendar preset startDateFieldName must be a non-empty string of at most 200 characters.')
   if (obj.config.endDateFieldName !== undefined && (!isNonEmptyString(obj.config.endDateFieldName) || obj.config.endDateFieldName.length > 200))
     throw new RecordViewContractError('Calendar preset endDateFieldName must be a non-empty string of at most 200 characters.')
   const tile = validateRecordTileLayoutV1(obj.config.tile)
   return {
     ...base,
     config: {
-      dateFieldName: obj.config.dateFieldName,
       ...(obj.config.endDateFieldName ? { endDateFieldName: obj.config.endDateFieldName as string } : {}),
+      startDateFieldName: obj.config.startDateFieldName,
       tile,
     },
     kind: 'calendar',

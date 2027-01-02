@@ -149,7 +149,22 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.ok(Array.isArray(contracts.RECORD_VIEW_KINDS))
   assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'])
   assert.equal(typeof contracts.RECORD_VIEW_DENSITIES, 'undefined')
-  assert.deepEqual(contracts.RECORD_VIEW_TIME_FORMATS, ['relative', 'absolute'])
+  assert.equal(typeof contracts.RECORD_VIEW_TIME_FORMATS, 'undefined')
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: { columns: [{ fieldName: 'name' }], groupBy: 'department' },
+    id: 'string-group',
+    kind: 'table',
+    title: 'String group',
+  }), /between 1 and 3/)
+  assert.deepEqual(
+    contracts.validateCalendarPreset({
+      config: { startDateFieldName: 'due_date', tile: { presentation: 'standard', titleFieldName: 'name', version: 1 } },
+      id: 'cal',
+      kind: 'calendar',
+      title: 'Calendar',
+    }).config.startDateFieldName,
+    'due_date',
+  )
   assert.deepEqual(
     contracts.validateDataGridPreset({
       config: { columns: [{ fieldName: 'name' }], groupBy: ['department', 'workflow_stage'] },

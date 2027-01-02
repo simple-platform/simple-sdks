@@ -367,8 +367,8 @@ The package exports `ListView`, `GalleryView`, `DataGrid`, `Board`,
 `CalendarView`, and `TimelineView` from `@simpleplatform/ui-kit/react`. Their
 contracts are exported from `@simpleplatform/ui-kit/contracts`.
 
-`ListView` renders compact continuous rows (with optional 1-level `groupBy`,
-`timeFormat`, and `summaries`). `GalleryView` renders a flush border-separated
+`ListView` renders compact continuous rows (with optional 1-level `groupBy` and
+`summaries`). `GalleryView` renders a flush border-separated
 card grid in wide containers and continuous rows in narrow containers.
 `CalendarView` renders `Day`, `Week`, and `Month` schedules, and `TimelineView`
 renders horizontal date-span schedules with optional lane grouping.
