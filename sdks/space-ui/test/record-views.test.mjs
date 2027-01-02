@@ -100,7 +100,7 @@ const sampleListPreset = {
 
 const sampleTablePreset = {
   config: {
-    columns: [{ fieldName: 'title', width: 200 }],
+    columns: [{ fieldName: 'title' }],
     tile: sampleTile,
   },
   id: 'preset-table-1',
@@ -470,13 +470,13 @@ test('validates discriminated preset kinds', () => {
   }), false)
 
   assert.throws(() => contracts.validateDataGridPreset({
-    config: { columns: [{ fieldId: 'title', width: 200 }] },
+    config: { columns: [{ fieldId: 'title' }] },
     id: 't1',
     kind: 'table',
     title: 't',
   }), /fieldName/i)
   assert.throws(() => contracts.validateDataGridPreset({
-    config: { columns: [{ fieldName: '', width: 200 }] },
+    config: { columns: [{ fieldName: '' }] },
     id: 't1',
     kind: 'table',
     title: 't',
@@ -488,7 +488,7 @@ test('validates discriminated preset kinds', () => {
     title: 't',
   }), /unsupported property/i)
   assert.equal(contracts.isDataGridPreset({
-    config: { columns: [{ fieldId: 'title', width: 200 }] },
+    config: { columns: [{ fieldId: 'title' }] },
     id: 't1',
     kind: 'table',
     title: 't',

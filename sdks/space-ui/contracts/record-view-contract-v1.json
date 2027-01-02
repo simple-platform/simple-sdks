@@ -416,7 +416,7 @@
         "kind": "table",
         "title": "Review"
       },
-      "name": "grid width below minimum",
+      "name": "grid column rejects width property",
       "target": "preset"
     },
     {

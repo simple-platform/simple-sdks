@@ -134,7 +134,7 @@ export type ListPresetV1 = RecordViewPresetBaseV1 & {
 
 export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
-    columns: Array<{ fieldName: string, width?: number }>
+    columns: Array<{ fieldName: string }>
     groupBy?: string | string[]
     summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
@@ -687,16 +687,12 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
     if (!isPlainObject(col) || !isNonEmptyString(col.fieldName)) {
       throw new RecordViewContractError('Column definition must include non-empty fieldName.')
     }
-    assertOnlyKeys(col, ['fieldName', 'width'], 'DataGrid column')
+    assertOnlyKeys(col, ['fieldName'], 'DataGrid column')
     if (col.fieldName.length > 200) {
       throw new RecordViewContractError('DataGrid fieldName must be at most 200 characters.')
     }
-    if (col.width !== undefined && (typeof col.width !== 'number' || !Number.isFinite(col.width) || col.width < 80 || col.width > 800)) {
-      throw new RecordViewContractError('Column width must be between 80 and 800 pixels.')
-    }
     return {
       fieldName: col.fieldName as string,
-      ...(col.width !== undefined ? { width: col.width as number } : {}),
     }
   })
   if (new Set(columns.map(column => column.fieldName)).size !== columns.length)

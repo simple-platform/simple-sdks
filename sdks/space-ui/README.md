@@ -586,7 +586,7 @@ approach rather than separate hardcoded presets.
 
 Contract bounds are 20 presets, 80-character IDs, 120-character titles, 200-character
 unpadded field names, 40 fields per column/detail/badge array, 5 sort fields,
-80–800px column widths, and 20 total Board lanes with batches of at most 50
+and 20 total Board lanes with batches of at most 50
 records per lane. Enum icon maps allow 100 unpadded nonempty values of at most 200
 characters and only exported catalog icons. The SDK uses the `RecordWhere` type
 from `@simpleplatform/sdk/graphql` and passes filter objects to the host unchanged.
