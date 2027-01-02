@@ -408,7 +408,7 @@
           "columns": [
             {
               "fieldName": "title",
-              "width": 79
+              "width": 200
             }
           ]
         },
@@ -416,7 +416,7 @@
         "kind": "table",
         "title": "Review"
       },
-      "name": "grid width below minimum",
+      "name": "grid column rejects width property",
       "target": "preset"
     },
     {
@@ -1359,6 +1359,278 @@
         "title": "Review"
       },
       "name": "legacy scalar subtitle field is rejected",
+      "target": "preset"
+    },
+    {
+      "accepted": true,
+      "input": {
+        "config": {
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "cards",
+        "kind": "gallery",
+        "title": "Cards"
+      },
+      "name": "gallery preset with standard tile",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "summaries": [
+            {
+              "fieldName": "age",
+              "operation": "sum"
+            }
+          ],
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "cards",
+        "kind": "gallery",
+        "title": "Cards"
+      },
+      "name": "gallery preset rejects summaries",
+      "target": "preset"
+    },
+    {
+      "accepted": true,
+      "input": {
+        "config": {
+          "endDateFieldName": "received_at",
+          "startDateFieldName": "updated_at",
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "schedule",
+        "kind": "calendar",
+        "title": "Schedule"
+      },
+      "name": "calendar preset with startDateFieldName and optional endDateFieldName",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "dateFieldName": "updated_at",
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "schedule",
+        "kind": "calendar",
+        "title": "Schedule"
+      },
+      "name": "calendar preset rejects legacy dateFieldName",
+      "target": "preset"
+    },
+    {
+      "accepted": true,
+      "input": {
+        "config": {
+          "endDateFieldName": "received_at",
+          "laneFieldName": "status",
+          "startDateFieldName": "updated_at",
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "roadmap",
+        "kind": "timeline",
+        "title": "Roadmap"
+      },
+      "name": "timeline preset with startDateFieldName, endDateFieldName, and laneFieldName",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "startDateFieldName": "updated_at",
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "roadmap",
+        "kind": "timeline",
+        "title": "Roadmap"
+      },
+      "name": "timeline preset requires endDateFieldName",
+      "target": "preset"
+    },
+    {
+      "accepted": true,
+      "input": {
+        "config": {
+          "columns": [
+            {
+              "fieldName": "title"
+            },
+            {
+              "fieldName": "age"
+            }
+          ],
+          "groupBy": [
+            "status",
+            "enabled"
+          ],
+          "summaries": [
+            {
+              "fieldName": "age",
+              "operation": "sum"
+            }
+          ]
+        },
+        "id": "grouped-grid",
+        "kind": "table",
+        "title": "Grouped grid"
+      },
+      "name": "table preset with multi-level groupBy array and numeric summary",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "columns": [
+            {
+              "fieldName": "title"
+            }
+          ],
+          "groupBy": "status"
+        },
+        "id": "grouped-grid",
+        "kind": "table",
+        "title": "Grouped grid"
+      },
+      "name": "table preset rejects bare string groupBy",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "columns": [
+            {
+              "fieldName": "age"
+            }
+          ],
+          "summaries": [
+            {
+              "fieldName": "age",
+              "operation": "sum"
+            },
+            {
+              "fieldName": "age",
+              "operation": "avg"
+            }
+          ]
+        },
+        "id": "dup-summary-grid",
+        "kind": "table",
+        "title": "Dup summary"
+      },
+      "name": "table preset rejects multiple summary operations on the same field",
+      "target": "preset"
+    },
+    {
+      "accepted": true,
+      "input": {
+        "config": {
+          "groupBy": "status",
+          "summaries": [
+            {
+              "fieldName": "age",
+              "operation": "sum"
+            },
+            {
+              "fieldName": "age",
+              "operation": "avg"
+            }
+          ],
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "grouped-list",
+        "kind": "list",
+        "title": "Grouped list"
+      },
+      "name": "list preset with 1-level groupBy and numeric summaries",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          },
+          "timeFormat": "relative"
+        },
+        "id": "bad-timeformat",
+        "kind": "list",
+        "title": "Bad timeFormat"
+      },
+      "name": "list preset rejects removed timeFormat property",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "columns": [
+            {
+              "fieldName": "title"
+            }
+          ],
+          "density": "compact"
+        },
+        "id": "bad-density",
+        "kind": "table",
+        "title": "Bad density"
+      },
+      "name": "table preset rejects removed density property",
+      "target": "preset"
+    },
+    {
+      "accepted": false,
+      "input": {
+        "config": {
+          "parentFieldName": "title",
+          "tile": {
+            "presentation": "standard",
+            "titleFieldName": "title",
+            "version": 1
+          }
+        },
+        "id": "bad-tree",
+        "kind": "tree",
+        "title": "Bad tree"
+      },
+      "name": "removed tree view kind is rejected",
       "target": "preset"
     }
   ],

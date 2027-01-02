@@ -37,16 +37,16 @@ by itself.
 
 `@simpleplatform/ui-kit` exposes explicit subpath entries in `package.json`:
 
-| Subpath                                                         | Contents                                                                                       |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                           |
-| `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `DataGrid`, `Board`) |
-| `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                   |
-| `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                  |
-| `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                         |
-| `@simpleplatform/ui-kit/tokens`                                 | TypeScript constants for the 131 canonical `--simple-*` theme tokens                           |
-| `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                            |
-| `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts        |
+| Subpath                                                         | Contents                                                                                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                                                                          |
+| `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `GalleryView`, `DataGrid`, `Board`, `CalendarView`, `TimelineView`) |
+| `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                                                                  |
+| `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                                                                 |
+| `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                                                                        |
+| `@simpleplatform/ui-kit/tokens`                                 | TypeScript constants for the 131 canonical `--simple-*` theme tokens                                                                          |
+| `@simpleplatform/ui-kit/tokens.json`                            | Machine-readable JSON token catalog                                                                                                           |
+| `@simpleplatform/ui-kit/theme.css`                              | Light/dark CSS custom properties, `@theme` Tailwind v4 mapping, and bundled Geist fonts                                                       |
 
 Peer dependencies: `react >=18.3.0 <20` (React 18.3 and React 19) and `@simpleplatform/sdk ^5.0.0`.
 
@@ -363,28 +363,31 @@ render callbacks. The platform validates preset fields against the current
 readable schema and keeps authorization, filtering, ordering, paging, and field
 formatting in its existing record path.
 
-The package exports `ListView`, `DataGrid`, and `Board` from
-`@simpleplatform/ui-kit/react`. Their contracts are exported from
-`@simpleplatform/ui-kit/contracts`.
+The package exports `ListView`, `GalleryView`, `DataGrid`, `Board`,
+`CalendarView`, and `TimelineView` from `@simpleplatform/ui-kit/react`. Their
+contracts are exported from `@simpleplatform/ui-kit/contracts`.
 
-`ListView` uses the same tile preset for grid cards in a wide container and
-continuous rows in a narrow container. The layout follows the component's
-container width, including when it sits in a narrow Space on a wide screen.
+`ListView` renders compact continuous rows (with optional 1-level `groupBy` and
+`summaries`). `GalleryView` renders a flush border-separated
+card grid in wide containers and continuous rows in narrow containers.
+`CalendarView` renders `Day`, `Week`, and `Month` schedules, and `TimelineView`
+renders horizontal date-span schedules with optional lane grouping.
 
 Inbox remains a platform collection view. The shared contracts continue to
 validate Inbox presets for saved platform Custom Views, but Spaces must skip
 them and cannot mount an Inbox component.
 
-List, DataGrid, and Board open a record in the host panel on desktop (when host
-UI is negotiated) and navigate to its standard record page on narrow screens. An
-explicit `onItemOpen` callback replaces that behavior. All three views show the
-host-owned **New** action by default when host UI is available and refresh their
-record/count data after a successful save; cancellation does not refresh. Set
-`showNewRecord={false}` to hide New, or `showHeader={false}` to hide the view
-toolbar/header. DataGrid column headings remain visible when its toolbar is
-hidden.
+All six managed collection views open a record in the host panel on desktop
+(when host UI is negotiated) and navigate to its standard record page on narrow
+screens. An explicit `onItemOpen` callback replaces that behavior. All six views
+show the host-owned **New** action by default when host UI is available and
+refresh their record/count data after a successful save; cancellation does not
+refresh. Set `showNewRecord={false}` to hide New, or `showHeader={false}` to
+hide the view toolbar/header. DataGrid column headings remain visible when its
+toolbar is hidden.
 
-List, DataGrid, and Board provide their platform-owned filter controls.
+All six managed views provide their platform-owned filter controls (including
+server-resolved `_relative` date presets and `$me` dynamic user tokens).
 Standalone `ConditionBuilder` and `ConditionSummary` components are not public
 Space APIs yet.
 
@@ -392,14 +395,10 @@ Space APIs yet.
 
 `contracts/record-view-contract-v1.json` in this package is the authority;
 the platform keeps a tracked mirror so each repo can run its tests independently.
-Edit the authority, then run these commands from the SDK repo with both checkouts available:
-
-```sh
-node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple
-node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple --check
-```
-
-Commit both copies together. The corpus covers Board lane paging and numeric summaries.
+Edit the authority and keep `simple/apps/platform_web/lib/record-runtime/__fixtures__/record-view-contract-v1.json`
+byte-for-byte identical, then run both test suites and commit both copies together.
+The corpus covers all 7 preset kinds, multi-level Table grouping, numeric summaries,
+and Board lane paging.
 
 Public TypeScript names omit a version suffix. The saved `views` preset-set
 envelope and tile layouts use `version: 1`. Preset and controlled filters require
@@ -462,8 +461,8 @@ Import `ViewItemReference` from `@simpleplatform/ui-kit/contracts` for the
 callback type in this example. The source is `{ kind: 'table', appId, tableId }`;
 `tableId` is the platform table metadata record ID, not the logical SCL table
 name. The platform resolves it and verifies app ownership before using its
-existing record hooks. Presets are versioned and discriminated as `list`, `table`,
-`board`, or `inbox`. Fields use logical SCL names. `onItemOpen` receives only
+existing record hooks. Presets are versioned and discriminated as `list`, `gallery`, `table`, `board`,
+`calendar`, `timeline`, or `inbox`. Fields use logical SCL names. `onItemOpen` receives only
 `{ kind: 'record', appId, tableName, recordId }`. Navigation and record actions
 stay with the Space. Controlled views pass both `filter` and
 `onFilterChange`; otherwise the preset's filter initializes view state.
@@ -477,8 +476,11 @@ remain platform-owned. Preset icons are derived from `kind`. Tile visuals use pr
 `RECORD_VIEW_ICON_IDS`, such as `lucide:star`.
 QuickFilterBar is excluded from the first phase.
 `DataGrid` mounts the existing platform TanStack GenericTable, including its
-column configuration, sorting/resizing/pinning, cell menus, filter dialog,
-refresh, page export and pager. Narrow containers use platform tiles with the
+unified Display popover (time format, 1–3 level grouping, 1–3 level ordering,
+freeze left columns, column rollups with at most one operation per numeric
+field, drag-and-drop column manager, CSV export, and reset), resizing/pinning,
+single-cell inline editing via `RecordSession`, contextual menus, inline filter
+pills, and pager. Narrow containers use platform tiles with the
 same fetched rows and sorting state. With no tile configured, the first visible
 selected column becomes the labeled title and every other selected column is
 shown as a labeled value. A configured tile emphasizes its bound fields and
@@ -544,7 +546,8 @@ explicit `?preset=<id>` URL selection takes precedence; if a remembered preset
 was removed, the platform uses `defaultPresetId`. A Space receives an explicit
 `preset` prop and owns preset selection state.
 
-Space tiles use the same `RecordTileLayout` in List/Table/Board `config.tile`.
+Space tiles use the same `RecordTileLayout` in `config.tile` across List,
+Gallery, Table, Board, Calendar, and Timeline.
 Platform Inbox uses `config.tile`. Its `detail` defaults to `fields`, which
 requires `detailFieldNames`; `detail: 'record'` renders the standard RecordPage
 in the selected-record pane on platform routes. Record mode does not accept
@@ -555,9 +558,9 @@ people, settings, and enterprise items; `media` reserves an image area;
 `titleFieldName` for the subject, `eyebrowFieldName` for the sender,
 `subtitleFieldNames` for the preview, and `trailingFieldName` for the received
 date/time. List/Inbox message tiles omit generic badges, detail fields, and
-visuals; DataGrid retains selected fields as labeled values. Bind
-title/subtitle/eyebrow/trailing, badge/detail fields, a safe catalog icon, an
-enum icon map, or an authorized document image. Values stay inline and safe inside the parent open action;
+visuals; DataGrid retains selected fields as labeled values. Bind title/subtitle/eyebrow/trailing, badge/detail fields, a safe catalog icon,
+an enum field icon (from table schema enum options, with optional `fallbackIconId`),
+or an authorized document image. Values stay inline and safe inside the parent open action;
 references request only the target ID/display field and fall back to the ID
 when unavailable. Arbitrary HTML/CSS, image URLs, row arrays and render callbacks
 are not supported.
@@ -567,22 +570,24 @@ shared contract so saved Inbox presets can be validated; it does not describe a
 Space component.
 
 The Space collection components do not expose an imperative ref. Space code
-owns source, preset, and navigation state; managed List, DataGrid, and Board do
-not host an editable record-detail session.
+owns source, preset, and navigation state; managed List, Gallery, DataGrid,
+Board, Calendar, and Timeline views do not host an editable record-detail
+session.
 
 Public components take an explicit preset. To reuse a saved Custom View, load
 its active List-type record with the existing SDK query, verify target table,
-call `validateViewPresetSet(customization.views)`, and choose a List, Table, or
-Board preset for a Space. Skip Inbox presets, which remain platform-only.
+call `validateViewPresetSet(customization.views)`, and choose any Space-supported
+preset (`list`, `gallery`, `table`, `board`, `calendar`, or `timeline`). Skip
+Inbox presets, which remain platform-only.
 Initialize controlled filters from `selected.filter` when desired; controlled
 `filter={undefined}` deliberately means unfiltered. The fixture uses this
 approach rather than separate hardcoded presets.
 
 Contract bounds are 20 presets, 80-character IDs, 120-character titles, 200-character
 unpadded field names, 40 fields per column/detail/badge array, 5 sort fields,
-80–800px column widths, and 20 total Board lanes with batches of at most 50
-records per lane. Enum icon maps allow 100 unpadded nonempty values of at most 200
-characters and only exported catalog icons. The SDK uses the `RecordWhere` type
+1–3 Table `groupBy` fields, up to 3 numeric summaries, and 20 total Board lanes
+with batches of at most 50 records per lane. Enum icons come from table schema
+enum options (with optional catalog `fallbackIconId`). The SDK uses the `RecordWhere` type
 from `@simpleplatform/sdk/graphql` and passes filter objects to the host unchanged.
 The platform owns runtime structural, field, and operator validation before a
 query runs; field/operator and operand metadata is generated from the SimpleDB

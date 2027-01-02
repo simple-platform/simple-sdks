@@ -100,7 +100,7 @@ const sampleListPreset = {
 
 const sampleTablePreset = {
   config: {
-    columns: [{ fieldName: 'title', width: 200 }],
+    columns: [{ fieldName: 'title' }],
     tile: sampleTile,
   },
   id: 'preset-table-1',
@@ -145,8 +145,59 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.ok(Array.isArray(contracts.RECORD_VIEW_ICON_IDS))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:list'))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:check'))
+  assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:gantt-chart'))
   assert.ok(Array.isArray(contracts.RECORD_VIEW_KINDS))
-  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'inbox', 'list', 'table'])
+  assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'])
+  assert.equal(typeof contracts.RECORD_VIEW_DENSITIES, 'undefined')
+  assert.equal(typeof contracts.RECORD_VIEW_TIME_FORMATS, 'undefined')
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: { columns: [{ fieldName: 'name' }], groupBy: 'department' },
+    id: 'string-group',
+    kind: 'table',
+    title: 'String group',
+  }), /between 1 and 3/)
+  assert.deepEqual(
+    contracts.validateCalendarPreset({
+      config: { startDateFieldName: 'due_date', tile: { presentation: 'standard', titleFieldName: 'name', version: 1 } },
+      id: 'cal',
+      kind: 'calendar',
+      title: 'Calendar',
+    }).config.startDateFieldName,
+    'due_date',
+  )
+  assert.deepEqual(
+    contracts.validateDataGridPreset({
+      config: { columns: [{ fieldName: 'name' }], groupBy: ['department', 'workflow_stage'] },
+      id: 'multi-group',
+      kind: 'table',
+      title: 'Multi-level grouped',
+    }).config.groupBy,
+    ['department', 'workflow_stage'],
+  )
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: { columns: [{ fieldName: 'name' }], groupBy: ['a', 'b', 'c', 'd'] },
+    id: 'too-many-groups',
+    kind: 'table',
+    title: 'Too many',
+  }), /between 1 and 3/)
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: {
+      columns: [{ fieldName: 'amount' }],
+      summaries: [
+        { fieldName: 'amount', operation: 'sum' },
+        { fieldName: 'amount', operation: 'avg' },
+      ],
+    },
+    id: 'dup-field-summary',
+    kind: 'table',
+    title: 'Dup field summary',
+  }), /DataGrid summaries can define at most one operation per field/)
+  assert.throws(() => contracts.validateRecordViewPreset({
+    config: { parentFieldName: 'parent_id', tile: { presentation: 'standard', titleFieldName: 'name', version: 1 } },
+    id: 'legacy-tree',
+    kind: 'tree',
+    title: 'Tree',
+  }), /kind/)
 
   assert.equal(typeof contracts.validateRecordSource, 'function')
   assert.equal(typeof contracts.validateTableRecordSource, 'function')
@@ -160,10 +211,13 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.equal(typeof contracts.validateFilterExpression, 'undefined')
   assert.equal(typeof contracts.validateRecordTileLayout, 'function')
   assert.equal(typeof contracts.validateRecordViewPreset, 'function')
+  assert.equal(typeof contracts.validateGalleryPreset, 'function')
+  assert.equal(typeof contracts.validateCalendarPreset, 'function')
   assert.equal(typeof contracts.validateListPreset, 'function')
   assert.equal(typeof contracts.validateDataGridPreset, 'function')
   assert.equal(typeof contracts.validateBoardPreset, 'function')
   assert.equal(typeof contracts.validateInboxPreset, 'function')
+  assert.equal(typeof contracts.validateTimelinePreset, 'function')
   assert.equal(typeof contracts.validateViewPresetSet, 'function')
   assert.equal(typeof contracts.validateControlledFilterProps, 'function')
   assert.ok(Object.keys(contracts).every(name => !name.endsWith('V1')), 'public contract exports should not expose implementation version suffixes')
@@ -431,13 +485,13 @@ test('validates discriminated preset kinds', () => {
   }), false)
 
   assert.throws(() => contracts.validateDataGridPreset({
-    config: { columns: [{ fieldId: 'title', width: 200 }] },
+    config: { columns: [{ fieldId: 'title' }] },
     id: 't1',
     kind: 'table',
     title: 't',
   }), /fieldName/i)
   assert.throws(() => contracts.validateDataGridPreset({
-    config: { columns: [{ fieldName: '', width: 200 }] },
+    config: { columns: [{ fieldName: '' }] },
     id: 't1',
     kind: 'table',
     title: 't',
@@ -449,7 +503,7 @@ test('validates discriminated preset kinds', () => {
     title: 't',
   }), /unsupported property/i)
   assert.equal(contracts.isDataGridPreset({
-    config: { columns: [{ fieldId: 'title', width: 200 }] },
+    config: { columns: [{ fieldId: 'title' }] },
     id: 't1',
     kind: 'table',
     title: 't',
@@ -788,6 +842,43 @@ test('DataGrid mounts <simple-record-view> with table preset', async () => {
 
   await act(async () => root.unmount())
   container.remove()
+})
+
+test('GalleryView, CalendarView, and TimelineView mount <simple-record-view> with typed presets', async () => {
+  mountBehavior = 'ready'
+  const client = createMockClient()
+  const tile = { presentation: 'standard', titleFieldName: 'title', version: 1 }
+  const cases = [
+    {
+      Component: react.GalleryView,
+      kind: 'gallery',
+      preset: { config: { tile }, id: 'gal-1', kind: 'gallery', title: 'Gallery' },
+    },
+    {
+      Component: react.CalendarView,
+      kind: 'calendar',
+      preset: { config: { endDateFieldName: 'due_date', startDateFieldName: 'start_date', tile }, id: 'cal-1', kind: 'calendar', title: 'Calendar' },
+    },
+    {
+      Component: react.TimelineView,
+      kind: 'timeline',
+      preset: { config: { endDateFieldName: 'due_date', laneFieldName: 'status', startDateFieldName: 'start_date', tile }, id: 'tl-1', kind: 'timeline', title: 'Timeline' },
+    },
+  ]
+
+  for (const { Component, kind, preset } of cases) {
+    const container = createConnectedContainer()
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(createElement(Component, { client, preset, source: sampleSource }))
+    })
+    const element = container.querySelector('simple-record-view')
+    assert.ok(element, `${kind} should mount <simple-record-view>`)
+    assert.equal(element.viewKind, kind)
+    assert.deepEqual(element.preset, preset)
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })
 
 test('Board mounts <simple-record-view> and binds onMoveRequest', async () => {

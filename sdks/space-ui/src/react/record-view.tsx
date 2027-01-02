@@ -2,11 +2,14 @@ import type { SimpleClient } from '@simpleplatform/sdk/space'
 import type {
   BoardMoveRequestV1,
   BoardProps,
+  CalendarViewProps,
   DataGridProps,
+  GalleryViewProps,
   ListViewProps,
   RecordSourceV1,
   RecordViewPresetV1,
   RecordWhere,
+  TimelineViewProps,
   ViewItemReferenceV1,
 } from '../contracts/views.js'
 import type { ManagedUiBridge } from './record-bridge.js'
@@ -14,10 +17,13 @@ import { useEffect, useRef, useState } from 'react'
 import {
   RecordViewContractError,
   validateBoardPresetV1,
+  validateCalendarPresetV1,
   validateControlledFilterPropsV1,
   validateDataGridPresetV1,
+  validateGalleryPresetV1,
   validateListPresetV1,
   validateRecordSourceV1,
+  validateTimelinePresetV1,
 } from '../contracts/views.js'
 import { loadRuntime, RuntimeLoadError } from '../runtime.js'
 import { waitForElementMount } from './mount-boundary.js'
@@ -25,8 +31,11 @@ import { getManagedUiBridge } from './record-bridge.js'
 
 export type ViewComponentKind
   = | 'board'
+    | 'calendar'
+    | 'gallery'
     | 'list'
     | 'table'
+    | 'timeline'
 
 interface RuntimeRecordViewElement extends HTMLElement {
   applyProperties?: (properties: RuntimeRecordViewProperties) => void
@@ -89,12 +98,24 @@ function validateRecordViewProps(props: GenericRecordViewProps): void {
   if (props.showNewRecord !== undefined && typeof props.showNewRecord !== 'boolean')
     throw new RecordViewContractError('showNewRecord must be a boolean.')
   switch (props.viewKind) {
+    case 'calendar':
+      validateCalendarPresetV1(props.preset)
+      validateControlledFilterPropsV1(props)
+      break
+    case 'gallery':
+      validateGalleryPresetV1(props.preset)
+      validateControlledFilterPropsV1(props)
+      break
     case 'list':
       validateListPresetV1(props.preset)
       validateControlledFilterPropsV1(props)
       break
     case 'table':
       validateDataGridPresetV1(props.preset)
+      validateControlledFilterPropsV1(props)
+      break
+    case 'timeline':
+      validateTimelinePresetV1(props.preset)
       validateControlledFilterPropsV1(props)
       break
     case 'board':
@@ -371,6 +392,14 @@ function RecordViewAdapter(props: GenericRecordViewProps) {
   )
 }
 
+export function CalendarView(props: CalendarViewProps) {
+  return <RecordViewAdapter {...props} viewKind="calendar" />
+}
+
+export function GalleryView(props: GalleryViewProps) {
+  return <RecordViewAdapter {...props} viewKind="gallery" />
+}
+
 export function ListView(props: ListViewProps) {
   return <RecordViewAdapter {...props} viewKind="list" />
 }
@@ -381,4 +410,8 @@ export function DataGrid(props: DataGridProps) {
 
 export function Board(props: BoardProps) {
   return <RecordViewAdapter {...props} viewKind="board" />
+}
+
+export function TimelineView(props: TimelineViewProps) {
+  return <RecordViewAdapter {...props} viewKind="timeline" />
 }
