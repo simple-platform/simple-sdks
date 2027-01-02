@@ -395,14 +395,10 @@ Space APIs yet.
 
 `contracts/record-view-contract-v1.json` in this package is the authority;
 the platform keeps a tracked mirror so each repo can run its tests independently.
-Edit the authority, then run these commands from the SDK repo with both checkouts available:
-
-```sh
-node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple
-node @simpleplatform/ui-kit/contracts/record-view-contract-v1.json ../simple --check
-```
-
-Commit both copies together. The corpus covers Board lane paging and numeric summaries.
+Edit the authority and keep `simple/apps/platform_web/lib/record-runtime/__fixtures__/record-view-contract-v1.json`
+byte-for-byte identical, then run both test suites and commit both copies together.
+The corpus covers all 7 preset kinds, multi-level Table grouping, numeric summaries,
+and Board lane paging.
 
 Public TypeScript names omit a version suffix. The saved `views` preset-set
 envelope and tile layouts use `version: 1`. Preset and controlled filters require
@@ -465,8 +461,8 @@ Import `ViewItemReference` from `@simpleplatform/ui-kit/contracts` for the
 callback type in this example. The source is `{ kind: 'table', appId, tableId }`;
 `tableId` is the platform table metadata record ID, not the logical SCL table
 name. The platform resolves it and verifies app ownership before using its
-existing record hooks. Presets are versioned and discriminated as `list`, `table`,
-`board`, or `inbox`. Fields use logical SCL names. `onItemOpen` receives only
+existing record hooks. Presets are versioned and discriminated as `list`, `gallery`, `table`, `board`,
+`calendar`, `timeline`, or `inbox`. Fields use logical SCL names. `onItemOpen` receives only
 `{ kind: 'record', appId, tableName, recordId }`. Navigation and record actions
 stay with the Space. Controlled views pass both `filter` and
 `onFilterChange`; otherwise the preset's filter initializes view state.
@@ -550,7 +546,8 @@ explicit `?preset=<id>` URL selection takes precedence; if a remembered preset
 was removed, the platform uses `defaultPresetId`. A Space receives an explicit
 `preset` prop and owns preset selection state.
 
-Space tiles use the same `RecordTileLayout` in List/Table/Board `config.tile`.
+Space tiles use the same `RecordTileLayout` in `config.tile` across List,
+Gallery, Table, Board, Calendar, and Timeline.
 Platform Inbox uses `config.tile`. Its `detail` defaults to `fields`, which
 requires `detailFieldNames`; `detail: 'record'` renders the standard RecordPage
 in the selected-record pane on platform routes. Record mode does not accept
@@ -561,9 +558,9 @@ people, settings, and enterprise items; `media` reserves an image area;
 `titleFieldName` for the subject, `eyebrowFieldName` for the sender,
 `subtitleFieldNames` for the preview, and `trailingFieldName` for the received
 date/time. List/Inbox message tiles omit generic badges, detail fields, and
-visuals; DataGrid retains selected fields as labeled values. Bind
-title/subtitle/eyebrow/trailing, badge/detail fields, a safe catalog icon, an
-enum icon map, or an authorized document image. Values stay inline and safe inside the parent open action;
+visuals; DataGrid retains selected fields as labeled values. Bind title/subtitle/eyebrow/trailing, badge/detail fields, a safe catalog icon,
+an enum field icon (from table schema enum options, with optional `fallbackIconId`),
+or an authorized document image. Values stay inline and safe inside the parent open action;
 references request only the target ID/display field and fall back to the ID
 when unavailable. Arbitrary HTML/CSS, image URLs, row arrays and render callbacks
 are not supported.
@@ -573,22 +570,24 @@ shared contract so saved Inbox presets can be validated; it does not describe a
 Space component.
 
 The Space collection components do not expose an imperative ref. Space code
-owns source, preset, and navigation state; managed List, DataGrid, and Board do
-not host an editable record-detail session.
+owns source, preset, and navigation state; managed List, Gallery, DataGrid,
+Board, Calendar, and Timeline views do not host an editable record-detail
+session.
 
 Public components take an explicit preset. To reuse a saved Custom View, load
 its active List-type record with the existing SDK query, verify target table,
-call `validateViewPresetSet(customization.views)`, and choose a List, Table, or
-Board preset for a Space. Skip Inbox presets, which remain platform-only.
+call `validateViewPresetSet(customization.views)`, and choose any Space-supported
+preset (`list`, `gallery`, `table`, `board`, `calendar`, or `timeline`). Skip
+Inbox presets, which remain platform-only.
 Initialize controlled filters from `selected.filter` when desired; controlled
 `filter={undefined}` deliberately means unfiltered. The fixture uses this
 approach rather than separate hardcoded presets.
 
 Contract bounds are 20 presets, 80-character IDs, 120-character titles, 200-character
 unpadded field names, 40 fields per column/detail/badge array, 5 sort fields,
-and 20 total Board lanes with batches of at most 50
-records per lane. Enum icon maps allow 100 unpadded nonempty values of at most 200
-characters and only exported catalog icons. The SDK uses the `RecordWhere` type
+1–3 Table `groupBy` fields, up to 3 numeric summaries, and 20 total Board lanes
+with batches of at most 50 records per lane. Enum icons come from table schema
+enum options (with optional catalog `fallbackIconId`). The SDK uses the `RecordWhere` type
 from `@simpleplatform/sdk/graphql` and passes filter objects to the host unchanged.
 The platform owns runtime structural, field, and operator validation before a
 query runs; field/operator and operand metadata is generated from the SimpleDB

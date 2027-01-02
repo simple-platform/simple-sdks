@@ -844,6 +844,43 @@ test('DataGrid mounts <simple-record-view> with table preset', async () => {
   container.remove()
 })
 
+test('GalleryView, CalendarView, and TimelineView mount <simple-record-view> with typed presets', async () => {
+  mountBehavior = 'ready'
+  const client = createMockClient()
+  const tile = { presentation: 'standard', titleFieldName: 'title', version: 1 }
+  const cases = [
+    {
+      Component: react.GalleryView,
+      kind: 'gallery',
+      preset: { config: { tile }, id: 'gal-1', kind: 'gallery', title: 'Gallery' },
+    },
+    {
+      Component: react.CalendarView,
+      kind: 'calendar',
+      preset: { config: { endDateFieldName: 'due_date', startDateFieldName: 'start_date', tile }, id: 'cal-1', kind: 'calendar', title: 'Calendar' },
+    },
+    {
+      Component: react.TimelineView,
+      kind: 'timeline',
+      preset: { config: { endDateFieldName: 'due_date', laneFieldName: 'status', startDateFieldName: 'start_date', tile }, id: 'tl-1', kind: 'timeline', title: 'Timeline' },
+    },
+  ]
+
+  for (const { Component, kind, preset } of cases) {
+    const container = createConnectedContainer()
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(createElement(Component, { client, preset, source: sampleSource }))
+    })
+    const element = container.querySelector('simple-record-view')
+    assert.ok(element, `${kind} should mount <simple-record-view>`)
+    assert.equal(element.viewKind, kind)
+    assert.deepEqual(element.preset, preset)
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
 test('Board mounts <simple-record-view> and binds onMoveRequest', async () => {
   mountBehavior = 'ready'
   const client = createMockClient()
