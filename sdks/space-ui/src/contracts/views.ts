@@ -28,6 +28,7 @@ export const RECORD_VIEW_ICON_IDS_V1 = [
   'lucide:check',
   'lucide:clock-3',
   'lucide:file',
+  'lucide:gantt-chart',
   'lucide:circle-question-mark',
   'lucide:inbox',
   'lucide:layout-grid',
@@ -102,9 +103,6 @@ export interface RecordTileLayoutV1 {
   visual?: RecordTileVisualV1
 }
 
-export const RECORD_VIEW_DENSITIES_V1 = ['compact', 'standard', 'spacious'] as const
-export type RecordViewDensityV1 = typeof RECORD_VIEW_DENSITIES_V1[number]
-
 export const RECORD_VIEW_TIME_FORMATS_V1 = ['relative', 'absolute'] as const
 export type RecordViewTimeFormatV1 = typeof RECORD_VIEW_TIME_FORMATS_V1[number]
 
@@ -126,7 +124,6 @@ export type GalleryPresetV1 = RecordViewPresetBaseV1 & {
 
 export type ListPresetV1 = RecordViewPresetBaseV1 & {
   config: {
-    density?: RecordViewDensityV1
     groupBy?: string
     summaries?: RecordViewSummaryV1[]
     tile: RecordTileLayoutV1
@@ -138,7 +135,6 @@ export type ListPresetV1 = RecordViewPresetBaseV1 & {
 export type DataGridPresetV1 = RecordViewPresetBaseV1 & {
   config: {
     columns: Array<{ fieldName: string, width?: number }>
-    density?: RecordViewDensityV1
     groupBy?: string | string[]
     summaries?: RecordViewSummaryV1[]
     tile?: RecordTileLayoutV1
@@ -597,15 +593,6 @@ function validateOrderBy(orderBy: unknown): RecordSortV1[] | undefined {
   return sorts
 }
 
-function validateDensity(value: unknown): RecordViewDensityV1 | undefined {
-  if (value === undefined)
-    return undefined
-  if (!RECORD_VIEW_DENSITIES_V1.includes(value as RecordViewDensityV1)) {
-    throw new RecordViewContractError('Preset density must be compact, standard, or spacious.')
-  }
-  return value as RecordViewDensityV1
-}
-
 function validateTimeFormat(value: unknown): RecordViewTimeFormatV1 | undefined {
   if (value === undefined)
     return undefined
@@ -654,18 +641,16 @@ export function validateListPresetV1(value: unknown): ListPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('List preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['density', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'List preset config')
+  assertOnlyKeys(obj.config, ['groupBy', 'summaries', 'tile', 'timeFormat'], 'List preset config')
   const tile = validateRecordTileLayoutV1(obj.config.tile)
-  const density = validateDensity(obj.config.density)
   const timeFormat = validateTimeFormat(obj.config.timeFormat)
-  const summaries = validateRecordViewSummariesV1(obj.config.summaries)
+  const summaries = validateRecordViewSummariesV1(obj.config.summaries, 'List')
   if (obj.config.groupBy !== undefined && (!isNonEmptyString(obj.config.groupBy) || obj.config.groupBy.length > 200))
     throw new RecordViewContractError('List preset groupBy must be a non-empty string of at most 200 characters.')
   const groupBy = obj.config.groupBy as string | undefined
   return {
     ...base,
     config: {
-      ...(density ? { density } : {}),
       ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       tile,
@@ -694,7 +679,7 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (!isPlainObject(obj.config)) {
     throw new RecordViewContractError('DataGrid preset config must be an object.')
   }
-  assertOnlyKeys(obj.config, ['columns', 'density', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
+  assertOnlyKeys(obj.config, ['columns', 'groupBy', 'summaries', 'tile', 'timeFormat'], 'DataGrid preset config')
   if (!Array.isArray(obj.config.columns) || obj.config.columns.length === 0 || obj.config.columns.length > MAX_VIEW_FIELDS) {
     throw new RecordViewContractError(`DataGrid preset columns must contain 1 to ${MAX_VIEW_FIELDS} columns.`)
   }
@@ -717,9 +702,8 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
   if (new Set(columns.map(column => column.fieldName)).size !== columns.length)
     throw new RecordViewContractError('DataGrid columns cannot contain duplicate fields.')
   const tile = obj.config.tile !== undefined ? validateRecordTileLayoutV1(obj.config.tile) : undefined
-  const density = validateDensity(obj.config.density)
   const timeFormat = validateTimeFormat(obj.config.timeFormat)
-  const summaries = validateRecordViewSummariesV1(obj.config.summaries)
+  const summaries = validateRecordViewSummariesV1(obj.config.summaries, 'DataGrid', { uniquePerField: true })
   let groupBy: string | string[] | undefined
   if (obj.config.groupBy !== undefined) {
     if (typeof obj.config.groupBy === 'string') {
@@ -747,7 +731,6 @@ export function validateDataGridPresetV1(value: unknown): DataGridPresetV1 {
     ...base,
     config: {
       columns,
-      ...(density ? { density } : {}),
       ...(groupBy ? { groupBy } : {}),
       ...(summaries ? { summaries } : {}),
       ...(tile ? { tile } : {}),
@@ -791,7 +774,7 @@ export function validateBoardPresetV1(value: unknown): BoardPresetV1 {
   }
   if (obj.config.lanePageSize !== undefined && (!Number.isInteger(obj.config.lanePageSize) || (obj.config.lanePageSize as number) < 1 || (obj.config.lanePageSize as number) > MAX_LANE_PAGE_SIZE))
     throw new RecordViewContractError(`Board preset lanePageSize must be between 1 and ${MAX_LANE_PAGE_SIZE}.`)
-  const summaries = validateRecordViewSummariesV1(obj.config.summaries)
+  const summaries = validateRecordViewSummariesV1(obj.config.summaries, 'Board')
   return {
     ...base,
     config: {
@@ -805,23 +788,35 @@ export function validateBoardPresetV1(value: unknown): BoardPresetV1 {
   }
 }
 
-function validateRecordViewSummariesV1(value: unknown): RecordViewSummaryV1[] | undefined {
+function validateRecordViewSummariesV1(
+  value: unknown,
+  label = 'Board',
+  options?: { uniquePerField?: boolean },
+): RecordViewSummaryV1[] | undefined {
   if (value === undefined)
     return undefined
   if (!Array.isArray(value) || value.length > 3)
-    throw new RecordViewContractError('Board summaries must contain at most 3 numeric summaries.')
+    throw new RecordViewContractError(`${label} summaries must contain at most 3 numeric summaries.`)
   const summaries = value.map((entry) => {
     if (!isPlainObject(entry))
-      throw new RecordViewContractError('Board summary must be an object.')
-    assertOnlyKeys(entry, ['fieldName', 'operation'], 'Board summary')
+      throw new RecordViewContractError(`${label} summary must be an object.`)
+    assertOnlyKeys(entry, ['fieldName', 'operation'], `${label} summary`)
     if (!isNonEmptyString(entry.fieldName) || entry.fieldName.length > 200)
-      throw new RecordViewContractError('Board summary fieldName must be a non-empty string of at most 200 characters.')
+      throw new RecordViewContractError(`${label} summary fieldName must be a non-empty string of at most 200 characters.`)
     if (!NUMERIC_AGGREGATE_OPERATIONS_V1.includes(entry.operation as NumericAggregateOperationV1))
-      throw new RecordViewContractError('Board summary operation must be avg, max, min, or sum.')
+      throw new RecordViewContractError(`${label} summary operation must be avg, max, min, or sum.`)
     return { fieldName: entry.fieldName, operation: entry.operation as RecordViewSummaryV1['operation'] }
   })
-  if (new Set(summaries.map(summary => `${summary.operation}:${summary.fieldName}`)).size !== summaries.length)
-    throw new RecordViewContractError('Board summaries cannot contain duplicates.')
+  const dedupeKey = options?.uniquePerField
+    ? (summary: RecordViewSummaryV1) => summary.fieldName
+    : (summary: RecordViewSummaryV1) => `${summary.operation}:${summary.fieldName}`
+  if (new Set(summaries.map(dedupeKey)).size !== summaries.length) {
+    throw new RecordViewContractError(
+      options?.uniquePerField
+        ? `${label} summaries can define at most one operation per field.`
+        : `${label} summaries cannot contain duplicates.`,
+    )
+  }
   return summaries
 }
 

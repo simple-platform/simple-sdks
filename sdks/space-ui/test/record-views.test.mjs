@@ -145,9 +145,10 @@ test('exports unversioned managed-view names and validators from @simpleplatform
   assert.ok(Array.isArray(contracts.RECORD_VIEW_ICON_IDS))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:list'))
   assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:check'))
+  assert.ok(contracts.RECORD_VIEW_ICON_IDS.includes('lucide:gantt-chart'))
   assert.ok(Array.isArray(contracts.RECORD_VIEW_KINDS))
   assert.deepEqual(contracts.RECORD_VIEW_KINDS, ['board', 'calendar', 'gallery', 'inbox', 'list', 'table', 'timeline'])
-  assert.deepEqual(contracts.RECORD_VIEW_DENSITIES, ['compact', 'standard', 'spacious'])
+  assert.equal(typeof contracts.RECORD_VIEW_DENSITIES, 'undefined')
   assert.deepEqual(contracts.RECORD_VIEW_TIME_FORMATS, ['relative', 'absolute'])
   assert.deepEqual(
     contracts.validateDataGridPreset({
@@ -164,6 +165,24 @@ test('exports unversioned managed-view names and validators from @simpleplatform
     kind: 'table',
     title: 'Too many',
   }), /between 1 and 3/)
+  assert.throws(() => contracts.validateDataGridPreset({
+    config: {
+      columns: [{ fieldName: 'amount' }],
+      summaries: [
+        { fieldName: 'amount', operation: 'sum' },
+        { fieldName: 'amount', operation: 'avg' },
+      ],
+    },
+    id: 'dup-field-summary',
+    kind: 'table',
+    title: 'Dup field summary',
+  }), /DataGrid summaries can define at most one operation per field/)
+  assert.throws(() => contracts.validateRecordViewPreset({
+    config: { parentFieldName: 'parent_id', tile: { presentation: 'standard', titleFieldName: 'name', version: 1 } },
+    id: 'legacy-tree',
+    kind: 'tree',
+    title: 'Tree',
+  }), /kind/)
 
   assert.equal(typeof contracts.validateRecordSource, 'function')
   assert.equal(typeof contracts.validateTableRecordSource, 'function')

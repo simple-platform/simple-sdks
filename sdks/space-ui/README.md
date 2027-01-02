@@ -40,7 +40,7 @@ by itself.
 | Subpath                                                         | Contents                                                                                       |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `@simpleplatform/ui-kit`                                        | Root barrel re-exporting public contracts and tokens                                           |
-| `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `DataGrid`, `Board`) |
+| `@simpleplatform/ui-kit/react`                                  | React bridges (`StatusBadge`, `RecordForm`, `RecordActivity`, `ListView`, `GalleryView`, `DataGrid`, `Board`, `CalendarView`, `TimelineView`) |
 | `@simpleplatform/ui-kit/elements`                               | Canonical `<simple-status-badge>` Web Component registration                                   |
 | `@simpleplatform/ui-kit/contracts`                              | TypeScript types and validators (`SIMPLE_STATUS_BADGE_TONES`, preset schemas)                  |
 | `@simpleplatform/ui-kit/contracts/record-view-contract-v1.json` | JSON contract fixture for record views                                                         |
@@ -363,28 +363,31 @@ render callbacks. The platform validates preset fields against the current
 readable schema and keeps authorization, filtering, ordering, paging, and field
 formatting in its existing record path.
 
-The package exports `ListView`, `DataGrid`, and `Board` from
-`@simpleplatform/ui-kit/react`. Their contracts are exported from
-`@simpleplatform/ui-kit/contracts`.
+The package exports `ListView`, `GalleryView`, `DataGrid`, `Board`,
+`CalendarView`, and `TimelineView` from `@simpleplatform/ui-kit/react`. Their
+contracts are exported from `@simpleplatform/ui-kit/contracts`.
 
-`ListView` uses the same tile preset for grid cards in a wide container and
-continuous rows in a narrow container. The layout follows the component's
-container width, including when it sits in a narrow Space on a wide screen.
+`ListView` renders compact continuous rows (with optional 1-level `groupBy`,
+`timeFormat`, and `summaries`). `GalleryView` renders a flush border-separated
+card grid in wide containers and continuous rows in narrow containers.
+`CalendarView` renders `Day`, `Week`, and `Month` schedules, and `TimelineView`
+renders horizontal date-span schedules with optional lane grouping.
 
 Inbox remains a platform collection view. The shared contracts continue to
 validate Inbox presets for saved platform Custom Views, but Spaces must skip
 them and cannot mount an Inbox component.
 
-List, DataGrid, and Board open a record in the host panel on desktop (when host
-UI is negotiated) and navigate to its standard record page on narrow screens. An
-explicit `onItemOpen` callback replaces that behavior. All three views show the
-host-owned **New** action by default when host UI is available and refresh their
-record/count data after a successful save; cancellation does not refresh. Set
-`showNewRecord={false}` to hide New, or `showHeader={false}` to hide the view
-toolbar/header. DataGrid column headings remain visible when its toolbar is
-hidden.
+All six managed collection views open a record in the host panel on desktop
+(when host UI is negotiated) and navigate to its standard record page on narrow
+screens. An explicit `onItemOpen` callback replaces that behavior. All six views
+show the host-owned **New** action by default when host UI is available and
+refresh their record/count data after a successful save; cancellation does not
+refresh. Set `showNewRecord={false}` to hide New, or `showHeader={false}` to
+hide the view toolbar/header. DataGrid column headings remain visible when its
+toolbar is hidden.
 
-List, DataGrid, and Board provide their platform-owned filter controls.
+All six managed views provide their platform-owned filter controls (including
+server-resolved `_relative` date presets and `$me` dynamic user tokens).
 Standalone `ConditionBuilder` and `ConditionSummary` components are not public
 Space APIs yet.
 
@@ -477,8 +480,11 @@ remain platform-owned. Preset icons are derived from `kind`. Tile visuals use pr
 `RECORD_VIEW_ICON_IDS`, such as `lucide:star`.
 QuickFilterBar is excluded from the first phase.
 `DataGrid` mounts the existing platform TanStack GenericTable, including its
-column configuration, sorting/resizing/pinning, cell menus, filter dialog,
-refresh, page export and pager. Narrow containers use platform tiles with the
+unified Display popover (time format, 1–3 level grouping, 1–3 level ordering,
+freeze left columns, column rollups with at most one operation per numeric
+field, drag-and-drop column manager, CSV export, and reset), resizing/pinning,
+single-cell inline editing via `RecordSession`, contextual menus, inline filter
+pills, and pager. Narrow containers use platform tiles with the
 same fetched rows and sorting state. With no tile configured, the first visible
 selected column becomes the labeled title and every other selected column is
 shown as a labeled value. A configured tile emphasizes its bound fields and

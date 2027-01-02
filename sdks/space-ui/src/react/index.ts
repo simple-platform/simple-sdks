@@ -11,7 +11,6 @@ export type {
   GalleryViewProps,
   ListPreset,
   ListViewProps,
-  RecordViewDensity,
   RecordViewPreset,
   RecordViewProps,
   RecordViewTimeFormat,
